@@ -1,10 +1,10 @@
-# A tag like v1.1.0 makes a release: every check on every system, then npm, the release page and the MCP Registry. See
-# CONTRIBUTING.md.
+# A tag like keynetic@1.1.0 makes a release: every check on every system, then npm, the release page and the MCP
+# Registry. See CONTRIBUTING.md.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['keynetic@*']
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
       - name: Publish it on npm
         run: |
           version=$(node -p "require('./package.json').version")
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "keynetic@$version" != "$GITHUB_REF_NAME" ]; then
             echo "The tag is $GITHUB_REF_NAME, and package.json says $version."
             exit 1
           fi

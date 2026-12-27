@@ -184,8 +184,8 @@ export async function standaloneHtml(
 
   for (const script of deferred) (doc.body ?? doc.documentElement).append(script);
 
-  // Media and icons. A srcset, or a <source> in a <picture>, would win over the inlined src, so it goes once src is
-  // inside the file.
+  // Media and icons. The srcset of one, or of a <source> in its <picture>, would win over the inlined src, so it goes
+  // once that is inside the file. The <source> itself stays: ids count it.
   const media: [string, string][] = [
     ['img[src]', 'src'],
     ['source[src]', 'src'],
@@ -210,7 +210,8 @@ export async function standaloneHtml(
       if (data) {
         el.setAttribute(attr, data);
         el.removeAttribute('srcset');
-        if (el.matches('picture > img')) for (const s of el.parentElement?.querySelectorAll('source') ?? []) s.remove();
+        if (el.matches('picture > img'))
+          for (const s of el.parentElement?.querySelectorAll('source') ?? []) s.removeAttribute('srcset');
         inlined++;
       } else {
         el.setAttribute(attr, url);
@@ -218,6 +219,14 @@ export async function standaloneHtml(
       }
     }
   }
+
+  // The file is written in this encoding, whatever the page was in.
+  for (const old of doc.querySelectorAll('meta[charset], meta[http-equiv="content-type" i]')) old.remove();
+
+  const charset = doc.createElement('meta');
+
+  charset.setAttribute('charset', 'utf-8');
+  doc.head?.prepend(charset);
 
   // Same ids, in the same order, as the preview tagged, so the overrides land on the picked elements.
   tagElements(doc);

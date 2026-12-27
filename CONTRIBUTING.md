@@ -65,7 +65,7 @@ The README has three. `npm run measure --prefix source` counts them on your comp
 ## Releases
 
 What's new goes under `## Next` at the top of `CHANGELOG.md` with every change. A maintainer picks the version, and it
-arrives here with a tag like `v1.1.0`. That tag starts `release.yml`: GitHub checks everything on three systems, then
-publishes on npm, makes the release page and updates the MCP Registry.
+arrives here with a tag like `keynetic@1.1.0`. That tag starts `release.yml`: GitHub checks everything on three systems,
+then publishes on npm, makes the release page and updates the MCP Registry.
 
 No password for npm is on GitHub. npm trusts `release.yml` in this repository.

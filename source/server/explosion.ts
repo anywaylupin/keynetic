@@ -1,9 +1,10 @@
 import { copyFile, mkdir, readdir, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { Browser } from 'playwright-core';
+import { headOf } from '../engine/index.ts';
 import { StudioError } from './error.ts';
 import { readyFile } from './guides.ts';
-import { headOf, MARKUP, read } from './website.ts';
+import { MARKUP, read } from './website.ts';
 
 export interface Explosion {
   /** What's in the middle of the universe: an element that's on the page, or words. */

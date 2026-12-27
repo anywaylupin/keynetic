@@ -412,7 +412,8 @@ ${stops.join("\n")}
         if (data) {
           el.setAttribute(attr, data);
           el.removeAttribute("srcset");
-          if (el.matches("picture > img")) for (const s of el.parentElement?.querySelectorAll("source") ?? []) s.remove();
+          if (el.matches("picture > img"))
+            for (const s of el.parentElement?.querySelectorAll("source") ?? []) s.removeAttribute("srcset");
           inlined++;
         } else {
           el.setAttribute(attr, url);
@@ -420,6 +421,10 @@ ${stops.join("\n")}
         }
       }
     }
+    for (const old of doc.querySelectorAll('meta[charset], meta[http-equiv="content-type" i]')) old.remove();
+    const charset = doc.createElement("meta");
+    charset.setAttribute("charset", "utf-8");
+    doc.head?.prepend(charset);
     tagElements(doc);
     const css2 = overrideCss(overrides);
     if (css2) {

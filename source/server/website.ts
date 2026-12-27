@@ -1,7 +1,7 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fileAt, inBlock } from '../engine/index.ts';
+import { blocksIn, fileAt, withBlock, withoutBlocks } from '../engine/index.ts';
 import { StudioError } from './error.ts';
 import { onDisk } from './folder.ts';
 
@@ -83,10 +83,7 @@ export async function fileFor(from: string, given?: string) {
   );
 }
 
-/** Our blocks in a file, each with the page it's from. Every page has its own, as apps have all of theirs in one file. */
-const BLOCK = /(?<![ \t])[ \t]*(?:<!--|\/\*) keynetic:start (\w+) [\s\S]*?keynetic:end (?:-->|\*\/)(?:\r?\n)?/g;
-
-export const hasBlock = (text: string) => text.search(BLOCK) >= 0;
+export const hasBlock = (text: string) => blocksIn(text).length > 0;
 
 /** A letter for each byte, so that everything around our block stays as it is, whatever the file's encoding. */
 export async function read(file: string) {
@@ -98,47 +95,13 @@ export async function read(file: string) {
   return text;
 }
 
-/** Where the page's <head> ends, or the end of a page that doesn't say. */
-export function headOf(html: string) {
-  const bare = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/gi, (x) => ' '.repeat(x.length));
-
-  const tag = bare.search(/<\/head\s*>|<body\b/i);
-
-  let at = tag < 0 ? html.length : tag;
-
-  // Before the spaces in front of it, as they'd count as ours when it's taken out.
-  while (/[ \t]/.test(html[at - 1] ?? '')) at--;
-  return at;
-}
-
-const NOTE = 'Animations made with Keynetic. Delete this block to take them out.';
-
 /** Puts a page's block into a file, in place of the one it had. Returns the script that a stylesheet can't hold. */
 export async function addBlock(file: string, page: string, { css, script }: { css: string; script: string }) {
   const before = await read(file);
 
-  const text = before.replace(BLOCK, (block, of) => (of === page ? '' : block));
-
   const styles = STYLES.test(file);
 
-  const lines = styles
-    ? [`/* keynetic:start ${page} ${NOTE} */`, css, '/* keynetic:end */', '']
-    : [
-        `<!-- keynetic:start ${page} ${NOTE} -->`,
-        '<style>',
-        inBlock(css),
-        '</style>',
-        // As a module it runs once the whole page is there.
-        ...(script ? ['<script type="module">', script, '</script>'] : []),
-        '<!-- keynetic:end -->',
-        ''
-      ];
-
-  const block = lines.join('\n').replaceAll('\n', before.includes('\r\n') ? '\r\n' : '\n');
-
-  const at = styles ? text.length : headOf(text);
-
-  const after = text.slice(0, at) + Buffer.from(block).toString('latin1') + text.slice(at);
+  const after = withBlock(before, page, { css, script }, styles);
 
   if (after !== before) await writeFile(file, after, 'latin1');
   return styles && script ? script : undefined;
@@ -148,21 +111,13 @@ export async function addBlock(file: string, page: string, { css, script }: { cs
 export async function takeBlocks(file: string, page: string) {
   const before = await read(file);
 
-  const blocks = [...before.matchAll(BLOCK)];
+  const blocks = blocksIn(before);
 
-  const mine = blocks.filter(([, of]) => of === page);
+  const mine = blocks.filter((of) => of === page);
 
   const gone = mine.length ? mine : blocks;
 
-  if (gone.length) {
-    const ids = new Set(gone.map(([, of]) => of));
-
-    await writeFile(
-      file,
-      before.replace(BLOCK, (block, of) => (ids.has(of) ? '' : block)),
-      'latin1'
-    );
-  }
+  if (gone.length) await writeFile(file, withoutBlocks(before, gone), 'latin1');
   return gone.length;
 }
 
