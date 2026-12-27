@@ -452,8 +452,8 @@ export async function loading(where: Whereabouts) {
 
 /** What Claude reads of it. */
 export function report(m: Measured) {
-  const kinds = Object.entries(Object.groupBy(m.files, (f) => f.kind))
-    .map(([kind, files = []]) => ({ kind, count: files.length, kb: files.reduce((sum, f) => sum + f.kb, 0) }))
+  const kinds = [...new Set(m.files.map((f) => f.kind))]
+    .map((kind) => ({ kind, kb: m.files.reduce((sum, f) => sum + (f.kind === kind ? f.kb : 0), 0) }))
     .sort((a, b) => b.kb - a.kb);
 
   const all = kinds.reduce((sum, k) => sum + k.kb, 0);

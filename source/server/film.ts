@@ -78,17 +78,29 @@ function watch() {
       looked = t;
     }
 
-    const seen = new Map<Element | null, number>([[null, 1]]);
+    const animated = new Set(
+      document
+        .getAnimations()
+        .filter((a) => a.playState === 'running')
+        .map((a) => (a.effect as KeyframeEffect | null)?.target)
+    );
 
-    const opacity = (el: Element | null): number => {
+    /** How much it's seen, and whether something is moving it. Both also come from what it's in. */
+    const seen = new Map<Element, [number, boolean]>();
+
+    const stateOf = (el: Element | null): [number, boolean] => {
+      if (!el) return [1, false];
+
       const known = seen.get(el);
 
-      if (known !== undefined || !el) return known ?? 1;
+      if (known) return known;
 
-      const v = Number(getComputedStyle(el).opacity) * opacity(el.parentElement);
+      const [around, moving] = stateOf(el.parentElement);
 
-      seen.set(el, v);
-      return v;
+      const state: [number, boolean] = [Number(getComputedStyle(el).opacity) * around, moving || animated.has(el)];
+
+      seen.set(el, state);
+      return state;
     };
 
     const names: Record<string, string> = {};
@@ -107,7 +119,10 @@ function watch() {
         ids.set(el, id);
         names[id] = nameOf(el);
       }
-      return [[id, ...[x, y, width, height].map(Math.round), Math.round(100 * opacity(el)) / 100]];
+
+      const [opacity, busy] = stateOf(el);
+
+      return [[id, ...[x, y, width, height].map(Math.round), Math.round(100 * opacity) / 100, busy]];
     });
 
     batch.push({ page: home, t: performance.timeOrigin + t, scroll: Math.round(scrollY), things, names });

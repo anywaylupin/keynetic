@@ -916,6 +916,8 @@ ${script}`
 
 // server/seen.ts
 var SLOW = 90;
+var BLIND = 400;
+var LATE = 120;
 var mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
 var differ = (a, b) => mean(a.map((v, i) => Math.abs(v - b[i])));
 function pick(pictures, most) {
@@ -992,9 +994,10 @@ function blink({ pictures }) {
     if (a * b > 0 && Math.min(Math.abs(a), Math.abs(b)) > 60) return { t, to: a > 0 ? "white" : "black" };
   }
 }
-function changes({ pictures, grid: [across, down], viewport }, t, box) {
-  const before = pictures.findLast((p) => p.t < t - 20) ?? pictures[0];
-  const after = pictures.find((p) => p.t > t + 20) ?? pictures[pictures.length - 1];
+function changes({ pictures, grid: [across, down], viewport }, from, to, box) {
+  const before = pictures.findLast((p) => p.t < from) ?? pictures[0];
+  const next = pictures.find((p) => p.t > to + LATE) ?? pictures[pictures.length - 1];
+  const after = [...pictures.filter((p) => p.t > to + 20 && p.t <= to + LATE), next];
   const [x, y] = [across / viewport.width, down / viewport.height];
   const inside = before.light.flatMap((_, i) => {
     const [cx, cy] = [i % across + 0.5, Math.floor(i / across) + 0.5];
@@ -1002,15 +1005,15 @@ function changes({ pictures, grid: [across, down], viewport }, t, box) {
     return isIn ? [i] : [];
   });
   if (!inside.length) return true;
-  return mean(inside.map((i) => Math.abs(before.light[i] - after.light[i]))) > 6;
+  return after.some((p) => mean(inside.map((i) => Math.abs(before.light[i] - p.light[i]))) > 6);
 }
 function find(footage) {
   const { pictures, samples, names, viewport, most, flashes } = footage;
   const paths = /* @__PURE__ */ new Map();
   for (const [at2, { t, scroll, things }] of samples.entries())
-    for (const [id, x, y, w, h, seen] of things) {
+    for (const [id, x, y, w, h, seen, busy = false] of things) {
       const list = paths.get(id) ?? [];
-      list.push({ t, scroll, box: [x, y, w, h], seen, at: at2 });
+      list.push({ t, scroll, box: [x, y, w, h], seen, busy, at: at2 });
       paths.set(id, list);
     }
   const screen = viewport.width * viewport.height;
@@ -1024,26 +1027,29 @@ function find(footage) {
   };
   for (const [id, path] of paths) {
     const steps = path.slice(1).map((b, i) => b.at === path[i].at + 1 ? wayOf(path[i], b) : 0);
+    const speed = (i) => steps[i] ? steps[i] / Math.max(path[i + 1].t - path[i].t, 1) : 0;
+    const atOnce = (from, to, i, ...there) => to.t - from.t < SLOW || to.t - from.t < BLIND && from.page === to.page && from.scroll === to.scroll && !steps[i] && there.every((p) => p.seen > 0.95 && !p.busy);
     for (const [i, step] of steps.entries()) {
       const [a, b] = [path[i], path[i + 1]];
       const area2 = Math.min(b.box[2] * b.box[3], screen);
-      if (step < far || b.t - a.t > SLOW || Math.min(a.seen, b.seen) < 0.3) continue;
-      if (step < 4 * Math.max(steps[i - 1] ?? 0, steps[i + 1] ?? 0, 1)) continue;
-      if (area2 > 2e-3 * screen && changes(footage, b.t, b.box))
+      if (step < far || Math.min(a.seen, b.seen) < 0.3) continue;
+      if (!atOnce(samples[a.at], samples[b.at], i - 1, a, b)) continue;
+      if (step < 4 * Math.max((b.t - a.t) * Math.max(speed(i - 1), speed(i + 1)), 1)) continue;
+      if (area2 > 2e-3 * screen && changes(footage, a.t, b.t, b.box))
         jumps.push({ t: b.t, id, area: area2, text: `${names[id]} by ${Math.round(step)} px` });
     }
     const [first, last] = [path[0], path[path.length - 1]];
     const ends = [
-      ...first.at > 0 && samples[first.at].t - samples[first.at - 1].t < SLOW ? [{ ...first, how: "appears" }] : [],
-      ...last.at < samples.length - 1 && samples[last.at + 1].t - last.t < SLOW ? [{ ...last, how: "is gone" }] : []
+      ...first.at > 0 && atOnce(samples[first.at - 1], samples[first.at], 0, first) ? [{ ...first, from: samples[first.at - 1].t, to: first.t, how: "appears" }] : [],
+      ...last.at < samples.length - 1 && atOnce(samples[last.at], samples[last.at + 1], steps.length - 1, last) ? [{ ...last, from: last.t, to: samples[last.at + 1].t, how: "is gone" }] : []
     ];
-    for (const { t, box, seen, how } of ends) {
+    for (const { t, from, to, box, seen, how } of ends) {
       const [x, y, w, h] = box;
       const [wide, tall] = [
         Math.min(x + w, viewport.width) - Math.max(x, 0),
         Math.min(y + h, viewport.height) - Math.max(y, 0)
       ];
-      if (seen > 0.6 && Math.min(wide, tall) > 24 && wide * tall > 0.03 * screen && changes(footage, t, box))
+      if (seen > 0.6 && Math.min(wide, tall) > 24 && wide * tall > 0.03 * screen && changes(footage, from, to, box))
         pops.push({ t, id, area: wide * tall, text: `${names[id]} ${how}` });
     }
     for (const into of [true, false]) {
@@ -1125,13 +1131,18 @@ function watch() {
       choose();
       looked = t;
     }
-    const seen = /* @__PURE__ */ new Map([[null, 1]]);
-    const opacity = (el) => {
+    const animated = new Set(
+      document.getAnimations().filter((a) => a.playState === "running").map((a) => a.effect?.target)
+    );
+    const seen = /* @__PURE__ */ new Map();
+    const stateOf = (el) => {
+      if (!el) return [1, false];
       const known = seen.get(el);
-      if (known !== void 0 || !el) return known ?? 1;
-      const v = Number(getComputedStyle(el).opacity) * opacity(el.parentElement);
-      seen.set(el, v);
-      return v;
+      if (known) return known;
+      const [around, moving2] = stateOf(el.parentElement);
+      const state = [Number(getComputedStyle(el).opacity) * around, moving2 || animated.has(el)];
+      seen.set(el, state);
+      return state;
     };
     const names = {};
     const things = watched.flatMap((el) => {
@@ -1144,7 +1155,8 @@ function watch() {
         ids.set(el, id);
         names[id] = nameOf2(el);
       }
-      return [[id, ...[x, y, width, height].map(Math.round), Math.round(100 * opacity(el)) / 100]];
+      const [opacity, busy] = stateOf(el);
+      return [[id, ...[x, y, width, height].map(Math.round), Math.round(100 * opacity) / 100, busy]];
     });
     batch.push({ page: home, t: performance.timeOrigin + t, scroll: Math.round(scrollY), things, names });
     if (t - sent < 250) return;
@@ -1653,7 +1665,7 @@ async function loading(where) {
   });
 }
 function report(m) {
-  const kinds = Object.entries(Object.groupBy(m.files, (f) => f.kind)).map(([kind2, files2 = []]) => ({ kind: kind2, count: files2.length, kb: files2.reduce((sum, f) => sum + f.kb, 0) })).sort((a, b) => b.kb - a.kb);
+  const kinds = [...new Set(m.files.map((f) => f.kind))].map((kind2) => ({ kind: kind2, kb: m.files.reduce((sum, f) => sum + (f.kind === kind2 ? f.kb : 0), 0) })).sort((a, b) => b.kb - a.kb);
   const all = kinds.reduce((sum, k) => sum + k.kb, 0);
   const todo = advice(m);
   return [
@@ -1840,7 +1852,7 @@ function covers([x, y, width, height], [left, top2, w, h]) {
   return across > 0 && down > 0 && across * down > w * h / 2;
 }
 var LONG = 800;
-var LATE = 1500;
+var LATE2 = 1500;
 var MANY = 12;
 var FLASH = 1e3 / 3;
 var BOUNCY = /* @__PURE__ */ new Set(["elastic", "bounceIn", "bounce", "swingIn", "rollIn", "jello", "wobble", "tada"]);
@@ -1924,7 +1936,7 @@ function check({ overrides, parts, screen, sideways, playful, ...at2 }) {
   if (endless.length > 1) say(endless, () => "never stop. One thing at most, and not next to text.");
   const first = all.filter(({ spec }) => spec.when !== "scroll");
   const last = Math.max(0, ...first.flatMap(({ list }) => list.filter((a) => a.repeat !== "forever").map(endOf)));
-  if (last > LATE) found.push(`Everything is in only after ${last} ms. Aim for 1200 at most.`);
+  if (last > LATE2) found.push(`Everything is in only after ${last} ms. Aim for 1200 at most.`);
   say(
     having((a) => a.repeat === "once" && a.duration > LONG),
     (are) => `take${are ? "" : "s"} longer than ${LONG} ms. 500 to 800 is enough for the main thing, 150 to 300 for the rest.`
