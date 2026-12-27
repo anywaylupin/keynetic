@@ -1,6 +1,6 @@
 ---
 name: keynetic-timeline
-description: Use when building or fixing a homepage, landing page or product story that scrolls like a film or a timeline, where one scene turns into the next, with keyframes to click, a playhead to drag, sections that morph instead of fading in, or "scrollytelling". Also when a scroll animation jumps, stops halfway, fades where it should move, or plays differently depending on where people come from.
+description: Use when building or fixing a homepage, landing page or product story that scrolls like a film or a timeline, where one scene turns into the next, with keyframes to click, a playhead to drag, sections that morph instead of fading in, or "scrollytelling". Also when a scroll animation stutters, jumps, stops halfway, fades where it should move, or plays differently depending on where people come from.
 ---
 
 # A homepage that is a timeline
@@ -66,8 +66,24 @@ to do about the things that go wrong.
   everything can still be reached. Offer a switch for it too.
 - On phones: measure `innerHeight` once, not on every scroll, and check that the words don't get
   behind the timeline.
-- Only `transform`, `opacity` and what's drawn in a canvas change on every frame. Set the width and
-  height of the hero only when its inside has to lay itself out again.
+
+## Smooth all the way
+
+It stutters when other work lands in the middle of a way.
+
+- **Between two scenes it only draws.** What a scene starts or stops happens once, when the nearest
+  scene changes, and never with every scroll event. On Keynetic's homepage one such call rendered
+  the whole page again on every frame, and that was the stutter.
+- **Only `transform`, `opacity` and what's drawn in a canvas change on every frame.** Set the width
+  and height of the hero only when its inside has to lay itself out again.
+- **Get heavy things ready while the page stands still**: pictures, other websites, a canvas and its
+  shaders. One by one, when the browser is idle.
+- **Scenes that aren't there cost nothing**: `visibility: hidden` and `content-visibility: hidden`.
+  Take the second one off while the page still stands at the scene before.
+- **No CSS transitions on what changes with every frame**, such as colours. Each frame would start
+  them again.
+
+"Is it smooth?" in `references/recipe.md` counts the late frames. Do it first.
 
 ## Check it
 
