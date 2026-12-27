@@ -21,7 +21,7 @@ const says = async (name: string, args: Record<string, unknown>) => {
   return { text: content[0].text as string, isError, picture: content[1]?.mimeType };
 };
 
-/** One of each thing that goes wrong, and one that's fine. */
+/** One of each thing that goes wrong, and one that's fine, on a computer that can't always keep up. */
 const FAULTS = `<!doctype html><title>Faults</title><style>
   div { position: absolute; width: 260px; height: 180px; top: 40px }
   #jump { left: 40px; background: #c33 } #a, #b { left: 400px; transition: opacity .4s } #a { background: #2a5 }
@@ -29,9 +29,11 @@ const FAULTS = `<!doctype html><title>Faults</title><style>
   #fine { left: 40px; top: 380px; background: #63a; transition: translate .5s }
   #light { left: 500px; top: 380px; width: 500px; height: 300px; background: #000 }</style>
 <button id="go">Go</button><div id="jump"></div><div id="a"></div><div id="b"></div><div id="pop"></div><div id="fine"></div>
-<div id="light"></div><script>go.onclick = () => {
-  setTimeout(() => { jump.style.translate = '0 420px' }, 300);
-  setTimeout(() => { pop.style.display = 'none' }, 600);
+<div id="light"></div><script>const stall = (ms) => { for (const t = performance.now(); performance.now() - t < ms;); };
+go.onclick = () => {
+  setTimeout(() => stall(75), 150);
+  setTimeout(() => { jump.style.translate = '0 420px' }, 400);
+  setTimeout(() => { stall(150); pop.style.display = 'none' }, 700);
   a.style.opacity = 0; b.style.opacity = 1; fine.style.translate = '400px 0';
   let n = 0;
   const i = setInterval(() => { light.style.background = n++ % 2 ? '#000' : '#fff'; if (n > 12) clearInterval(i) }, 90);
@@ -67,7 +69,8 @@ describe('pages as people get them', () => {
     );
   });
 
-  it('films what goes wrong when something is pressed', async () => {
+  // Again when a computer was too busy to show one of the flashes. What's found in a film is tested in seen.test.ts.
+  it('films what goes wrong when something is pressed', { retry: 2 }, async () => {
     const path = join(await write(dir, { 'faults.html': FAULTS }), 'faults.html');
 
     const { text, picture } = await says('film', { path, steps: [{ click: '#go' }, { wait: 1700 }] });

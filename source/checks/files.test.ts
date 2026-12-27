@@ -100,9 +100,10 @@ it.each(named(/^[^/]+\.md$/))('%s has no dead ends', async (path) => {
       .replaceAll(' ', '-')
   );
 
-  for (const [, link] of text
-    .matchAll(/\]\(([^)\s]+)\)|(?:src|srcset|href)="([^"]+)"/g)
-    .map((m) => [m[0], m[1] ?? m[2]])) {
+  for (const [, link] of [...text.matchAll(/\]\(([^)\s]+)\)|(?:src|srcset|href)="([^"]+)"/g)].map((m) => [
+    m[0],
+    m[1] ?? m[2]
+  ])) {
     if (/^https?:/.test(link)) continue;
 
     const [file, heading] = link.split('#');

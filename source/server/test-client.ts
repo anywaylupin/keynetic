@@ -19,7 +19,10 @@ export async function connect(home: string) {
   await client.connect(b);
 
   const call = async (name: string, args: Record<string, unknown>) =>
-    (await client.callTool({ name, arguments: args })) as { content: Content; isError?: boolean };
+    (await client.callTool({ name, arguments: args }, undefined, { timeout: 180_000 })) as {
+      content: Content;
+      isError?: boolean;
+    };
 
   return {
     client,

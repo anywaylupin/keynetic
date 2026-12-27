@@ -1,12 +1,15 @@
 /** What people would notice in a film of a page. Pure, so it's testable without a browser. */
 
-/** What was where on one frame: id, left, top, width, height and how much it's seen, 0 to 1. */
+/**
+ * What was where on one frame: id, left, top, width, height, how much it's seen, 0 to 1, and whether an animation is
+ * running on it or on what it's in.
+ */
 export interface Sample {
   t: number;
   /** Which document it was in. Between two of them, frames are further apart. */
   page?: string;
   scroll: number;
-  things: [string, number, number, number, number, number][];
+  things: [string, number, number, number, number, number, boolean?][];
 }
 
 export interface Footage {
@@ -22,8 +25,17 @@ export interface Footage {
   flashes: { count: number; t: number };
 }
 
-/** Between two frames further apart than this, anything can have moved a lot. That's a stutter then, not a jump. */
+/**
+ * Between two frames further apart than this, anything can have moved a lot. That's a stutter then, and only a jump if it
+ * stood still before and nothing was moving it.
+ */
 const SLOW = 90;
+
+/** And after this long nobody can tell any more. */
+const BLIND = 400;
+
+/** Something shows in the pictures up to this long after the page did it. Without a graphics card it's about 70 ms. */
+const LATE = 120;
 
 const mean = (list: number[]) => list.reduce((sum, v) => sum + v, 0) / list.length;
 
@@ -152,11 +164,13 @@ function blink({ pictures }: Footage) {
   }
 }
 
-/** Whether a place on the screen looks different around this time. */
-function changes({ pictures, grid: [across, down], viewport }: Footage, t: number, box: number[]) {
-  const before = pictures.findLast((p) => p.t < t - 20) ?? pictures[0];
+/** Whether a place on the screen looks different after what happened between these two times. */
+function changes({ pictures, grid: [across, down], viewport }: Footage, from: number, to: number, box: number[]) {
+  const before = pictures.findLast((p) => p.t < from) ?? pictures[0];
 
-  const after = pictures.find((p) => p.t > t + 20) ?? pictures[pictures.length - 1];
+  const next = pictures.find((p) => p.t > to + LATE) ?? pictures[pictures.length - 1];
+
+  const after = [...pictures.filter((p) => p.t > to + 20 && p.t <= to + LATE), next];
 
   const [x, y] = [across / viewport.width, down / viewport.height];
 
@@ -169,7 +183,7 @@ function changes({ pictures, grid: [across, down], viewport }: Footage, t: numbe
   });
 
   if (!inside.length) return true;
-  return mean(inside.map((i) => Math.abs(before.light[i] - after.light[i]))) > 6;
+  return after.some((p) => mean(inside.map((i) => Math.abs(before.light[i] - p.light[i]))) > 6);
 }
 
 interface Event {
@@ -185,6 +199,8 @@ interface Path {
   scroll: number;
   box: number[];
   seen: number;
+  /** Whether an animation is running on it. */
+  busy: boolean;
   /** Which frame it is. */
   at: number;
 }
@@ -195,10 +211,10 @@ export function find(footage: Footage) {
   const paths = new Map<string, Path[]>();
 
   for (const [at, { t, scroll, things }] of samples.entries())
-    for (const [id, x, y, w, h, seen] of things) {
+    for (const [id, x, y, w, h, seen, busy = false] of things) {
       const list = paths.get(id) ?? [];
 
-      list.push({ t, scroll, box: [x, y, w, h], seen, at });
+      list.push({ t, scroll, box: [x, y, w, h], seen, busy, at });
       paths.set(id, list);
     }
 
@@ -222,15 +238,28 @@ export function find(footage: Footage) {
   for (const [id, path] of paths) {
     const steps = path.slice(1).map((b, i) => (b.at === path[i].at + 1 ? wayOf(path[i], b) : 0));
 
+    /** How fast it is on one of its steps, in px for each ms. */
+    const speed = (i: number) => (steps[i] ? steps[i] / Math.max(path[i + 1].t - path[i].t, 1) : 0);
+
+    /** Whether what happened between two frames did that at once, also when they're far apart. */
+    const atOnce = (from: Sample, to: Sample, i: number, ...there: Path[]) =>
+      to.t - from.t < SLOW ||
+      (to.t - from.t < BLIND &&
+        from.page === to.page &&
+        from.scroll === to.scroll &&
+        !steps[i] &&
+        there.every((p) => p.seen > 0.95 && !p.busy));
+
     for (const [i, step] of steps.entries()) {
       const [a, b] = [path[i], path[i + 1]];
 
       const area = Math.min(b.box[2] * b.box[3], screen);
 
-      if (step < far || b.t - a.t > SLOW || Math.min(a.seen, b.seen) < 0.3) continue;
-      // Something fast has long steps before and after it too.
-      if (step < 4 * Math.max(steps[i - 1] ?? 0, steps[i + 1] ?? 0, 1)) continue;
-      if (area > 0.002 * screen && changes(footage, b.t, b.box))
+      if (step < far || Math.min(a.seen, b.seen) < 0.3) continue;
+      if (!atOnce(samples[a.at], samples[b.at], i - 1, a, b)) continue;
+      // Something fast is as fast before or after it too, and goes further in a frame that takes longer.
+      if (step < 4 * Math.max((b.t - a.t) * Math.max(speed(i - 1), speed(i + 1)), 1)) continue;
+      if (area > 0.002 * screen && changes(footage, a.t, b.t, b.box))
         jumps.push({ t: b.t, id, area, text: `${names[id]} by ${Math.round(step)} px` });
     }
 
@@ -238,11 +267,15 @@ export function find(footage: Footage) {
     const [first, last] = [path[0], path[path.length - 1]];
 
     const ends = [
-      ...(first.at > 0 && samples[first.at].t - samples[first.at - 1].t < SLOW ? [{ ...first, how: 'appears' }] : []),
-      ...(last.at < samples.length - 1 && samples[last.at + 1].t - last.t < SLOW ? [{ ...last, how: 'is gone' }] : [])
+      ...(first.at > 0 && atOnce(samples[first.at - 1], samples[first.at], 0, first)
+        ? [{ ...first, from: samples[first.at - 1].t, to: first.t, how: 'appears' }]
+        : []),
+      ...(last.at < samples.length - 1 && atOnce(samples[last.at], samples[last.at + 1], steps.length - 1, last)
+        ? [{ ...last, from: last.t, to: samples[last.at + 1].t, how: 'is gone' }]
+        : [])
     ];
 
-    for (const { t, box, seen, how } of ends) {
+    for (const { t, from, to, box, seen, how } of ends) {
       const [x, y, w, h] = box;
 
       const [wide, tall] = [
@@ -251,7 +284,7 @@ export function find(footage: Footage) {
       ];
 
       // What scrolls in or out of the window does that a bit at a time.
-      if (seen > 0.6 && Math.min(wide, tall) > 24 && wide * tall > 0.03 * screen && changes(footage, t, box))
+      if (seen > 0.6 && Math.min(wide, tall) > 24 && wide * tall > 0.03 * screen && changes(footage, from, to, box))
         pops.push({ t, id, area: wide * tall, text: `${names[id]} ${how}` });
     }
 

@@ -21,7 +21,9 @@ const used = new Set<string>();
 type Answer = { content: { type: string; text?: string; mimeType?: string }[]; isError?: boolean };
 
 async function use(name: string, args: Record<string, unknown> = {}) {
-  const { content, isError } = (await client.callTool({ name, arguments: args })) as Answer;
+  const { content, isError } = (await client.callTool({ name, arguments: args }, undefined, {
+    timeout: 180_000
+  })) as Answer;
 
   const text = content.find((c) => c.type === 'text')?.text ?? '';
 

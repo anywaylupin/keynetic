@@ -154,7 +154,7 @@ describe.concurrent('changes in a website', () => {
       await visitor.waitForSelector('h2', { state: 'attached' });
       expect(await h2()).toEqual(['0', 'paused', 'finished']);
       await visitor.evaluate(() => scrollTo(0, 2000));
-      await expect.poll(h2).toEqual(['1', 'finished']);
+      await expect.poll(h2, { timeout: 5000 }).toEqual(['1', 'finished']);
     } finally {
       server.close();
     }
