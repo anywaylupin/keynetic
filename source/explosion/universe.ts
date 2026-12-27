@@ -7,7 +7,7 @@ import { lerp, type Place, type Size, share, smooth } from './maths.ts';
 import { CLOTH, DUST, FULL, GRAINS, GROUND, HALO, HAZE, LIGHT, PIECES, SPARKS, SQUARES } from './shaders.ts';
 import { tone } from './tone.ts';
 
-/** The light is soft, so it's drawn this much smaller. */
+/** The clouds are soft, so they're drawn this much smaller. */
 const SMALL = 4;
 
 /** Texels a piece's shape takes: what it is, up to 12 edges and as many corners. */
@@ -16,6 +16,8 @@ const SHAPE = 25;
 /** Everything that stays the same until the window changes. Places and sizes are in px of the window. */
 export interface Setting extends Size {
   dpr: number;
+  /** How many px of the window one dot of the fire is. With 1 it's sharp, and with 4 it takes next to nothing. */
+  soft?: number;
   /** The middle of the universe, and how much room there is around it. */
   star: Place & { size: number };
   /** The frame that breaks: its middle, its size, how round its corners are, and how much of a shadow it has. */
@@ -51,7 +53,12 @@ function program(gl: WebGL2RenderingContext, [vertex, fragment]: Source, fire?: 
 
   let checked = false;
 
-  return (values: Record<string, number | number[] | { int: number }>) => {
+  const asks = gl.getExtension('KHR_parallel_shader_compile');
+
+  /** Whether the graphics card has it. Using it before that holds the page up until then. */
+  const ready = () => checked || !asks || gl.getProgramParameter(made, asks.COMPLETION_STATUS_KHR) !== false;
+
+  const use = (values: Record<string, number | number[] | { int: number }>) => {
     // Not before it's needed: asking waits for the compiler, which works in the background until then.
     if (!checked && !gl.getProgramParameter(made, gl.LINK_STATUS)) {
       const said = gl.getAttachedShaders(made)?.map((one) => gl.getShaderInfoLog(one));
@@ -72,6 +79,8 @@ function program(gl: WebGL2RenderingContext, [vertex, fragment]: Source, fire?: 
       else gl.uniform4fv(at, value);
     }
   };
+
+  return Object.assign(use, { ready });
 }
 
 const xy = ({ x, y }: Place) => [x, y];
@@ -110,7 +119,7 @@ export function universe<T extends Own = Own>(
   // Dark clouds would have steps in them with 8 bits.
   const fine = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
 
-  const [light, haze, cloth, dust, ground, pieces, grains, sparks, halo] = (
+  const programs = (
     [
       [FULL, LIGHT],
       [FULL, HAZE],
@@ -118,6 +127,8 @@ export function universe<T extends Own = Own>(
       ...[DUST, GROUND, PIECES, GRAINS, SPARKS, HALO].map((s) => [s.vertex, s.fragment])
     ] as Source[]
   ).map((source) => program(gl, source, fire));
+
+  const [light, haze, cloth, dust, ground, pieces, grains, sparks, halo] = programs;
 
   /** One per unit, so none of them has to be bound again. */
   let units = 0;
@@ -164,15 +175,15 @@ export function universe<T extends Own = Own>(
 
   let set: Setting | undefined;
 
-  /** Half of the window's diagonal, and the small pictures' sizes. */
-  let [reach, small] = [1, [1, 1]];
+  /** Half of the window's diagonal, and the sizes of the fire's picture and the clouds'. */
+  let [reach, sharp, small] = [1, [1, 1], [1, 1]];
 
   let dimmed = false;
 
   const fill = (count = 1, vertices = 4) => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, vertices, count);
 
-  /** Draws all over one of the small pictures. */
-  const into = (picture: Texture, draw: () => void, [across, down] = small) => {
+  /** Draws all over a picture of this size. */
+  const into = (picture: Texture, draw: () => void, [across, down]: number[]) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, picture.target());
     gl.viewport(0, 0, across, down);
     gl.disable(gl.BLEND);
@@ -189,29 +200,38 @@ export function universe<T extends Own = Own>(
   return {
     own: mine,
 
+    /** Once it can be drawn without holding the page up. What's drawn in the middle has to ask for its own. */
+    async ready() {
+      while (!programs.every((one) => one.ready())) await new Promise(requestAnimationFrame);
+    },
+
     arrange(next: Setting) {
-      const { w, h, dpr, shards } = next;
+      const { w, h, dpr, soft = 1, shards } = next;
 
       set = next;
       reach = Math.hypot(w, h) / 2;
+      sharp = [Math.ceil(w / soft), Math.ceil(h / soft)];
       small = [Math.ceil(w / SMALL), Math.ceil(h / SMALL)];
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      for (const { unit } of [unlit, clouds]) {
+      for (const [{ unit }, [across, down]] of [
+        [unlit, sharp],
+        [clouds, small]
+      ] as const) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.texImage2D(
           gl.TEXTURE_2D,
           0,
           fine ? gl.RGBA16F : gl.RGBA8,
-          small[0],
-          small[1],
+          across,
+          down,
           0,
           gl.RGBA,
           fine ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
           null
         );
       }
-      into(clouds, () => haze({ res: small, step_: SMALL, mid: xy(next.star), reach }));
+      into(clouds, () => haze({ step_: SMALL, mid: xy(next.star), reach }), small);
       dimmed = false;
 
       const edges = new Float32Array(shards.length * SHAPE * 4);
@@ -274,19 +294,21 @@ export function universe<T extends Own = Own>(
       const flow = during(life, [1.1, 1.32]) * (1 - during(life, [1.68, 1.86]));
 
       if (amp || flow || !dimmed) {
-        into(unlit, () =>
-          light({
-            res: small,
-            step_: SMALL,
-            mid: xy(mid),
-            rad: reach * (0.12 + 0.29 * (1 - (1 - share(life, 0.36, 0.66)) ** 3)),
-            amp,
-            flow,
-            // Faster and faster.
-            run: 26 * share(life, 1.1, 1.86) ** 2.2,
-            reach,
-            t: 7.6 + 1.6 * life
-          })
+        into(
+          unlit,
+          () =>
+            light({
+              step_: set?.soft ?? 1,
+              mid: xy(mid),
+              rad: reach * (0.12 + 0.29 * (1 - (1 - share(life, 0.36, 0.66)) ** 3)),
+              amp,
+              flow,
+              // Faster and faster.
+              run: 26 * share(life, 1.1, 1.86) ** 2.2,
+              reach,
+              t: 7.6 + 1.6 * life
+            }),
+          sharp
         );
         dimmed = !amp && !flow;
       }
@@ -408,7 +430,7 @@ export interface Kit {
   program(source: Source): ReturnType<typeof program>;
   texture(smoothly: number, wrap?: number): Texture;
   /** Draws all over a picture, of the size given. */
-  into(picture: Texture, draw: () => void, size?: number[]): void;
+  into(picture: Texture, draw: () => void, size: number[]): void;
   /** Draws squares, or a triangle over everything with 3 for the corners. */
   fill(count?: number, vertices?: number): void;
   xy(place: Place): number[];

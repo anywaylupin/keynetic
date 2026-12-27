@@ -174,6 +174,9 @@ export function explode(element: HTMLElement, { picture, phone, inside, night = 
 
   let dpr = Math.min(devicePixelRatio, 2);
 
+  /** How many px one dot of the fire is. */
+  let soft = 1;
+
   const arrange = () => {
     if (!drawn || !image) return;
 
@@ -207,6 +210,7 @@ export function explode(element: HTMLElement, { picture, phone, inside, night = 
     drawn.arrange({
       ...win,
       dpr,
+      soft,
       star,
       hub,
       frame: size,
@@ -284,8 +288,10 @@ export function explode(element: HTMLElement, { picture, phone, inside, night = 
     if (way && state === 'closing') life = 1 + done(way);
     // Where it's too much for the computer, it's drawn less sharp.
     slow = dt > 0.026 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (slow > 24 && dpr > 0.8) {
-      dpr *= 0.75;
+    if (slow > 12 && (soft < 4 || (slow > 24 && dpr > 0.8))) {
+      // The fire first, as that takes the most.
+      if (soft < 4) soft = 4;
+      else dpr *= 0.75;
       slow = 0;
       arrange();
     }
