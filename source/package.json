@@ -1,0 +1,42 @@
+{
+  "name": "@keynetic/source",
+  "private": true,
+  "type": "module",
+  "description": "What ../server and the explosion file are built from.",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    "./engine": "./engine/index.ts",
+    "./explosion": "./explosion/index.ts",
+    "./browser": "./server/browser.ts",
+    "./copy": {
+      "types": "./server/tab.ts",
+      "default": "./server/copy.ts"
+    }
+  },
+  "scripts": {
+    "start": "node server/main.ts",
+    "build": "node build.ts",
+    "typecheck": "tsc",
+    "lint": "biome check .",
+    "fix": "biome check --write .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "measure": "node checks/measure.ts",
+    "pack": "node pack.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "playwright-core": "1.65.2",
+    "zod": "4.5.4"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.12",
+    "@types/node": "26.4.1",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.0.0"
+  }
+}
