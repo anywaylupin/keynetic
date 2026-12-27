@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.anywaylupin/keynetic",
+  "title": "Keynetic",
+  "description": "Finds what should move on a website, shows it on the real page, and writes the CSS into your files.",
+  "repository": {
+    "url": "https://github.com/anywaylupin/keynetic",
+    "source": "github"
+  },
+  "version": "1.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "keynetic",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "KEYNETIC_BROWSER",
+          "description": "A Chromium browser to use instead of Chrome or Edge.",
+          "format": "filepath"
+        },
+        {
+          "name": "KEYNETIC_HOME",
+          "description": "Where pages are kept. ~/.keynetic without it.",
+          "format": "filepath"
+        }
+      ]
+    }
+  ]
+}

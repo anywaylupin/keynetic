@@ -1,0 +1,13 @@
+{
+  "name": "keynetic",
+  "version": "1.0.0",
+  "description": "Finds what should move on a website, shows it on the real page, and writes the CSS into your files.",
+  "mcpServers": {
+    "keynetic": {
+      "command": "node",
+      "args": [
+        "${extensionPath}/server/main.js"
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "keynetic",
+  "interface": {
+    "displayName": "Keynetic"
+  },
+  "plugins": [
+    {
+      "name": "keynetic",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/anywaylupin/keynetic.git",
+        "ref": "main"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

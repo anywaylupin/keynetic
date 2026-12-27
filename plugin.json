@@ -1,0 +1,51 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "keynetic",
+  "version": "1.0.0",
+  "description": "Finds what should move on a website, shows it on the real page, and writes the CSS into your files.",
+  "author": {
+    "name": "Lupin",
+    "url": "https://github.com/anywaylupin"
+  },
+  "homepage": "https://github.com/anywaylupin/keynetic#readme",
+  "repository": "https://github.com/anywaylupin/keynetic",
+  "license": "MIT",
+  "keywords": [
+    "animation",
+    "css",
+    "motion",
+    "website",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "agent-skills",
+    "claude",
+    "claude-code",
+    "codex",
+    "copilot",
+    "gemini"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Keynetic",
+        "shortDescription": "Animations for any website",
+        "longDescription": "Give your coding agent a website: an address, a file or a folder. Keynetic opens it in the Chrome or Edge you already have, finds the main parts, suggests what should move, and shows it in pictures of the real page. When you like it, it writes the CSS into your website's own files. When you don't, it takes it out again.\n\nIt can also build a homepage whose scenes turn into each other while people scroll, a way from one page into the next without a cut, a paper explosion, and a first screen that's there at once. And it looks at finished motion and says what to fix.\n\nIt needs Node 20 or later, and Chrome or Edge, on the same computer. It changes how things move. It doesn't rewrite a page's texts or its layout.\n\nThere's no account and no service behind it. What it reads on a page goes to the agent that asked for it, and nowhere else.",
+        "developerName": "Lupin",
+        "category": "Developer Tools",
+        "websiteURL": "https://github.com/anywaylupin/keynetic#readme",
+        "supportURL": "https://github.com/anywaylupin/keynetic/issues",
+        "privacyPolicyURL": "https://github.com/anywaylupin/keynetic/blob/main/SECURITY.md",
+        "defaultPrompt": [
+          "Recommend animations for http://localhost:3000 and show me the best one.",
+          "My website stays white for too long. Find out why and fix it.",
+          "Look at what moves on my website and say what to fix."
+        ],
+        "brandColor": "#C6613F",
+        "brandColorDark": "#D97757",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "keynetic",
+  "version": "1.0.0",
+  "description": "Finds what should move on a website, shows it on the real page, and writes the CSS into your files.",
+  "keywords": [
+    "animation",
+    "css",
+    "motion",
+    "website",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "agent-skills",
+    "claude",
+    "claude-code",
+    "codex",
+    "copilot",
+    "gemini"
+  ],
+  "homepage": "https://github.com/anywaylupin/keynetic#readme",
+  "bugs": "https://github.com/anywaylupin/keynetic/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anywaylupin/keynetic.git"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Lupin",
+    "url": "https://github.com/anywaylupin"
+  },
+  "mcpName": "io.github.anywaylupin/keynetic",
+  "type": "module",
+  "bin": {
+    "keynetic": "server/main.js"
+  },
+  "files": [
+    "server",
+    "skills",
+    "NOTICE.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup": "npm ci --prefix source",
+    "build": "npm run build --prefix source",
+    "test": "npm test --prefix source",
+    "prepublishOnly": "npm run check --prefix source"
+  }
+}

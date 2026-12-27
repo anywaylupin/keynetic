@@ -1,0 +1,13 @@
+{
+  "displayName": "Keynetic",
+  "subtitle": "Animations for any website",
+  "description": "Give your coding agent a website: an address, a file or a folder. Keynetic opens it in the Chrome or Edge you already have, finds the main parts, suggests what should move, and shows it in pictures of the real page. When you like it, it writes the CSS into your website's own files. When you don't, it takes it out again.\n\nIt can also build a homepage whose scenes turn into each other while people scroll, a way from one page into the next without a cut, a paper explosion, and a first screen that's there at once. And it looks at finished motion and says what to fix.\n\nIt needs Node 20 or later, and Chrome or Edge, on the same computer. It changes how things move. It doesn't rewrite a page's texts or its layout.\n\nThere's no account and no service behind it. What it reads on a page goes to the agent that asked for it, and nowhere else.",
+  "category": "Developer Tools",
+  "prompts": [
+    "Recommend animations for http://localhost:3000 and show me the best one.",
+    "My website stays white for too long. Find out why and fix it.",
+    "Look at what moves on my website and say what to fix."
+  ],
+  "color": "#C6613F",
+  "colorDark": "#D97757"
+}

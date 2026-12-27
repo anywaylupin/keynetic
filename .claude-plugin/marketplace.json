@@ -1,0 +1,15 @@
+{
+  "name": "keynetic",
+  "owner": {
+    "name": "Lupin",
+    "url": "https://github.com/anywaylupin"
+  },
+  "description": "Finds what should move on a website, shows it on the real page, and writes the CSS into your files.",
+  "plugins": [
+    {
+      "name": "keynetic",
+      "source": "./",
+      "description": "Finds what should move on a website, shows it on the real page, and writes the CSS into your files."
+    }
+  ]
+}
