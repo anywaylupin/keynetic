@@ -4,12 +4,14 @@
  */
 
 const NOISE = `
-float h(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+/** All eight corners at once, which compiles and runs a lot faster than one by one. */
 float n(vec3 x) {
-  vec3 i = floor(x), f = fract(x);
+  vec3 i = floor(x), f = fract(x), a = fract(i * .3183099 + .1) * 17., b = fract((i + 1.) * .3183099 + .1) * 17.;
   f = f * f * (3. - 2. * f);
-  return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  vec4 u = vec4(a.x, b.x, a.x, b.x), v = vec4(a.y, a.y, b.y, b.y);
+  vec4 c = mix(fract(u * v * a.z * (u + v + a.z)), fract(u * v * b.z * (u + v + b.z)), f.z);
+  vec2 d = mix(c.xy, c.zw, f.y);
+  return mix(d.x, d.y, f.x);
 }
 float fb(vec3 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * n(p); p = p * 2.03 + 7.1; a *= .5; } return s; }`;
 
@@ -53,9 +55,9 @@ vec3 heat(float x) {
   return fire(mix(k, vec3(1., .83, .45), smoothstep(.55, .8, x)));
 }`;
 
-/** The explosion's light, and what the vacuum pulls in like smoke. Soft enough to be drawn small. Its first row is the window's top. */
+/** The explosion's light, and what the vacuum pulls in like smoke. Its first row is the window's top. */
 export const LIGHT = `${NOISE}${HEAT}
-uniform vec2 res, mid;
+uniform vec2 mid;
 uniform float step_, rad, amp, flow, run, reach, t;
 out vec4 o;
 void main() {
@@ -84,15 +86,20 @@ void main() {
     float th = atan(at.y, at.x) + .85 * log(r + .07) + .22 * sin(r * 6. - run * .35);
     float smoke = fb(vec3(cos(th) * 3.1, sin(th) * 3.1, log(r + .04) * 1.5 + run));
     float lane = .3 + .7 * pow(.5 + .5 * cos(7. * th + 1.6 * sin(th * 2.)), 1.4);
+    // Fine threads along the stream, and darker gaps between them.
+    float thin = pow(1. - abs(2. * fb(vec3(vec3(cos(th), sin(th), 0.) * 11. + vec3(0., 0., log(r + .04) * 2.2 + run * 1.15) + smoke * 2.)) - 1.), 3.);
+    smoke *= .8 + .42 * thin;
     float x = flow * (2.9 * pow(smoke, 2.1) * lane * exp(-r * 2.) + .55 * exp(-r * 24.));
     float a = smoothstep(0., .5, x) * .9;
-    o = vec4(heat(min(x, .86)) * a, a) + o * (1. - a);
+    // Its brightest parts still have shades in them.
+    x = x < .55 ? x : .55 + .5 * (1. - exp(-(x - .55) / .5));
+    o = vec4(mix(heat(min(x, .86)), fire(vec3(1., .93, .74)), smoothstep(.74, 1.02, x)) * a, a) + o * (1. - a);
   }
 }`;
 
 /** Clouds of dust far behind, and how uneven they are in \`a\`. They don't move, so they're drawn once. */
 export const HAZE = `${NOISE}
-uniform vec2 res, mid;
+uniform vec2 mid;
 uniform float step_, reach;
 out vec4 o;
 void main() {

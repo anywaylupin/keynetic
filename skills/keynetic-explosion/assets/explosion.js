@@ -312,12 +312,14 @@ var tone = (hex) => hex ? `vec3 fire(vec3 c) { return max(mat3(${turnTo(hex).fla
 
 // explosion/shaders.ts
 var NOISE = `
-float h(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+/** All eight corners at once, which compiles and runs a lot faster than one by one. */
 float n(vec3 x) {
-  vec3 i = floor(x), f = fract(x);
+  vec3 i = floor(x), f = fract(x), a = fract(i * .3183099 + .1) * 17., b = fract((i + 1.) * .3183099 + .1) * 17.;
   f = f * f * (3. - 2. * f);
-  return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  vec4 u = vec4(a.x, b.x, a.x, b.x), v = vec4(a.y, a.y, b.y, b.y);
+  vec4 c = mix(fract(u * v * a.z * (u + v + a.z)), fract(u * v * b.z * (u + v + b.z)), f.z);
+  vec2 d = mix(c.xy, c.zw, f.y);
+  return mix(d.x, d.y, f.x);
 }
 float fb(vec3 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * n(p); p = p * 2.03 + 7.1; a *= .5; } return s; }`;
 var FLAT = `
@@ -351,7 +353,7 @@ vec3 heat(float x) {
   return fire(mix(k, vec3(1., .83, .45), smoothstep(.55, .8, x)));
 }`;
 var LIGHT = `${NOISE}${HEAT}
-uniform vec2 res, mid;
+uniform vec2 mid;
 uniform float step_, rad, amp, flow, run, reach, t;
 out vec4 o;
 void main() {
@@ -380,13 +382,18 @@ void main() {
     float th = atan(at.y, at.x) + .85 * log(r + .07) + .22 * sin(r * 6. - run * .35);
     float smoke = fb(vec3(cos(th) * 3.1, sin(th) * 3.1, log(r + .04) * 1.5 + run));
     float lane = .3 + .7 * pow(.5 + .5 * cos(7. * th + 1.6 * sin(th * 2.)), 1.4);
+    // Fine threads along the stream, and darker gaps between them.
+    float thin = pow(1. - abs(2. * fb(vec3(vec3(cos(th), sin(th), 0.) * 11. + vec3(0., 0., log(r + .04) * 2.2 + run * 1.15) + smoke * 2.)) - 1.), 3.);
+    smoke *= .8 + .42 * thin;
     float x = flow * (2.9 * pow(smoke, 2.1) * lane * exp(-r * 2.) + .55 * exp(-r * 24.));
     float a = smoothstep(0., .5, x) * .9;
-    o = vec4(heat(min(x, .86)) * a, a) + o * (1. - a);
+    // Its brightest parts still have shades in them.
+    x = x < .55 ? x : .55 + .5 * (1. - exp(-(x - .55) / .5));
+    o = vec4(mix(heat(min(x, .86)), fire(vec3(1., .93, .74)), smoothstep(.74, 1.02, x)) * a, a) + o * (1. - a);
   }
 }`;
 var HAZE = `${NOISE}
-uniform vec2 res, mid;
+uniform vec2 mid;
 uniform float step_, reach;
 out vec4 o;
 void main() {
@@ -792,7 +799,9 @@ ${source}`);
   gl.linkProgram(made);
   const found = /* @__PURE__ */ new Map();
   let checked = false;
-  return (values) => {
+  const asks = gl.getExtension("KHR_parallel_shader_compile");
+  const ready = () => checked || !asks || gl.getProgramParameter(made, asks.COMPLETION_STATUS_KHR) !== false;
+  const use = (values) => {
     if (!checked && !gl.getProgramParameter(made, gl.LINK_STATUS)) {
       const said = gl.getAttachedShaders(made)?.map((one) => gl.getShaderInfoLog(one));
       throw new Error(`The universe can't be drawn: ${[gl.getProgramInfoLog(made), said].join(" ")}`);
@@ -809,6 +818,7 @@ ${source}`);
       else gl.uniform4fv(at, value);
     }
   };
+  return Object.assign(use, { ready });
 }
 var xy = ({ x, y }) => [x, y];
 var pullAt = (life) => {
@@ -824,12 +834,13 @@ function universe(canvas, { own, fire } = {}) {
   });
   if (!gl) return null;
   const fine = gl.getExtension("EXT_color_buffer_float") ?? gl.getExtension("EXT_color_buffer_half_float");
-  const [light, haze, cloth, dust, ground, pieces, grains, sparks, halo] = [
+  const programs = [
     [FULL, LIGHT],
     [FULL, HAZE],
     [FULL, CLOTH],
     ...[DUST, GROUND, PIECES, GRAINS, SPARKS, HALO].map((s) => [s.vertex, s.fragment])
   ].map((source) => program(gl, source, fire));
+  const [light, haze, cloth, dust, ground, pieces, grains, sparks, halo] = programs;
   let units = 0;
   const texture = (smoothly, wrap = gl.CLAMP_TO_EDGE) => {
     const unit = units++;
@@ -864,10 +875,10 @@ function universe(canvas, { own, fire } = {}) {
   const [page, shapes, turns] = [texture(gl.LINEAR), texture(gl.NEAREST), texture(gl.NEAREST)];
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   let set;
-  let [reach, small] = [1, [1, 1]];
+  let [reach, sharp, small] = [1, [1, 1], [1, 1]];
   let dimmed = false;
   const fill = (count = 1, vertices = 4) => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, vertices, count);
-  const into = (picture, draw, [across, down] = small) => {
+  const into = (picture, draw, [across, down]) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, picture.target());
     gl.viewport(0, 0, across, down);
     gl.disable(gl.BLEND);
@@ -881,28 +892,36 @@ function universe(canvas, { own, fire } = {}) {
   } };
   return {
     own: mine,
+    /** Once it can be drawn without holding the page up. What's drawn in the middle has to ask for its own. */
+    async ready() {
+      while (!programs.every((one) => one.ready())) await new Promise(requestAnimationFrame);
+    },
     arrange(next) {
-      const { w, h, dpr, shards } = next;
+      const { w, h, dpr, soft = 1, shards } = next;
       set = next;
       reach = Math.hypot(w, h) / 2;
+      sharp = [Math.ceil(w / soft), Math.ceil(h / soft)];
       small = [Math.ceil(w / SMALL), Math.ceil(h / SMALL)];
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      for (const { unit } of [unlit, clouds]) {
+      for (const [{ unit }, [across, down]] of [
+        [unlit, sharp],
+        [clouds, small]
+      ]) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.texImage2D(
           gl.TEXTURE_2D,
           0,
           fine ? gl.RGBA16F : gl.RGBA8,
-          small[0],
-          small[1],
+          across,
+          down,
           0,
           gl.RGBA,
           fine ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
           null
         );
       }
-      into(clouds, () => haze({ res: small, step_: SMALL, mid: xy(next.star), reach }));
+      into(clouds, () => haze({ step_: SMALL, mid: xy(next.star), reach }), small);
       dimmed = false;
       const edges = new Float32Array(shards.length * SHAPE * 4);
       for (const [i, { corners, home, size }] of shards.entries()) {
@@ -943,8 +962,7 @@ function universe(canvas, { own, fire } = {}) {
         into(
           unlit,
           () => light({
-            res: small,
-            step_: SMALL,
+            step_: set?.soft ?? 1,
             mid: xy(mid),
             rad: reach * (0.12 + 0.29 * (1 - (1 - share(life, 0.36, 0.66)) ** 3)),
             amp,
@@ -953,7 +971,8 @@ function universe(canvas, { own, fire } = {}) {
             run: 26 * share(life, 1.1, 1.86) ** 2.2,
             reach,
             t: 7.6 + 1.6 * life
-          })
+          }),
+          sharp
         );
         dimmed = !amp && !flow;
       }
@@ -1151,6 +1170,7 @@ function explode(element, { picture, phone, inside, night = "#0d0c0b", fire } = 
   const size = { w: 0, h: 0 };
   let [clock, was, slow, frame] = [3, 0, 0, 0];
   let dpr = Math.min(devicePixelRatio, 2);
+  let soft = 1;
   const arrange = () => {
     if (!drawn || !image) return;
     const win = { w: innerWidth, h: innerHeight };
@@ -1174,6 +1194,7 @@ function explode(element, { picture, phone, inside, night = "#0d0c0b", fire } = 
     drawn.arrange({
       ...win,
       dpr,
+      soft,
       star,
       hub,
       frame: size,
@@ -1229,8 +1250,9 @@ function explode(element, { picture, phone, inside, night = "#0d0c0b", fire } = 
     if (way && state === "opening") life = done(way);
     if (way && state === "closing") life = 1 + done(way);
     slow = dt > 0.026 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (slow > 24 && dpr > 0.8) {
-      dpr *= 0.75;
+    if (slow > 12 && (soft < 4 || slow > 24 && dpr > 0.8)) {
+      if (soft < 4) soft = 4;
+      else dpr *= 0.75;
       slow = 0;
       arrange();
     }

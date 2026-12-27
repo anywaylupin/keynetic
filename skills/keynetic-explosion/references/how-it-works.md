@@ -46,9 +46,9 @@ while it burns and fast when it bursts, and the way back with `cubic-bezier(0.2,
 
 One canvas over the window with WebGL2, back to front:
 
-1. **Light and haze**, in pictures a fraction of the window's size, scaled up. They have no sharp
-   edges, so nobody sees it, and it makes the most expensive part cheap. 16 bits each: with 8 the
-   dark gradients have steps in them.
+1. **Fire and haze**, each in a picture of its own first. The fire is as large as the window: drawn
+   smaller and scaled up, its threads turn into blocks. The haze has no sharp edges and is drawn once,
+   at a quarter of the size. 16 bits each: with 8 the dark gradients have steps in them.
 2. **The cloth**: the black over the whole window. For the vacuum, every point of the window is
    looked up at a place further out, the more so the nearer it is to the hole, with folds from an
    angle and the distance. Its edge gets light and shadow from the same folds.
@@ -62,7 +62,7 @@ One canvas over the window with WebGL2, back to front:
 6. **Grains and sparks**: ash that comes off the pieces' edges, and a few long sparks with gravity.
 
 46 pieces on a wide window and 28 on a phone. 15 and 8 of them stay, the others burn to ash on the
-way. A small part gets fewer. When frames take too long, it's drawn less sharp by itself.
+way. A small part gets fewer. When frames take too long, it's drawn less sharp by itself, the fire first.
 
 ## What makes it feel right
 
