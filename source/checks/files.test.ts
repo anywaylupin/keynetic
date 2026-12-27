@@ -39,7 +39,7 @@ it('installs everywhere', async () => {
 
 it('says in the change log what is new in this version', async () => {
   expect(await read('CHANGELOG.md')).toMatch(
-    new RegExp(`^## ${pack.version.replaceAll('.', '\\.')}\\b.*\\n\\n\\S`, 'm')
+    new RegExp(`^## ${pack.version.replaceAll('.', '\\.')}\\b.*\\n\\n[^\\s#]`, 'm')
   );
 });
 

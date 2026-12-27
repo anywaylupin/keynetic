@@ -1,10 +1,9 @@
-# Publish on the release page also brings the MCP Registry up to date, once the package is on npm.
+# Brings the MCP Registry up to date, once the package is on npm. release.yml starts it.
 # From https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/github-actions.mdx
 name: MCP Registry
 
 on:
-  release:
-    types: [published]
+  workflow_call:
 
 permissions:
   contents: read
@@ -37,7 +36,7 @@ jobs:
             npm view "keynetic@$version" version > /dev/null 2>&1 && exit 0
             sleep 15
           done
-          echo "keynetic@$version isn't on npm yet. Approve it there, then run this again."
+          echo "keynetic@$version isn't on npm yet. Run this again when it is."
           exit 1
       - run: ./mcp-publisher login github-oidc
       - run: ./mcp-publisher publish
