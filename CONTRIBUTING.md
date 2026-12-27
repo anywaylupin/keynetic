@@ -64,9 +64,8 @@ The README has three. `npm run measure --prefix source` counts them on your comp
 
 ## Releases
 
-1. The new version goes into `package.json`, what's new into `CHANGELOG.md`, and `npm run build` into all the files.
-2. A tag like `v1.1.0` starts it. GitHub checks everything on three systems, hands the package to npm as a draft and
-   prepares a release page.
-3. A person approves the draft on npm and publishes the release page. That also updates the MCP Registry.
+What's new goes under `## Next` at the top of `CHANGELOG.md` with every change. A maintainer picks the version, and it
+arrives here with a tag like `v1.1.0`. That tag starts `release.yml`: GitHub checks everything on three systems, then
+publishes on npm, makes the release page and updates the MCP Registry.
 
-No password for npm is on GitHub. npm trusts `release.yml` in this repository, and only with drafts.
+No password for npm is on GitHub. npm trusts `release.yml` in this repository.
