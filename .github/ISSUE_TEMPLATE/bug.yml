@@ -1,0 +1,25 @@
+name: Something is broken
+description: A tool failed, or the result isn't what you asked for.
+labels: [bug]
+body:
+  - type: textarea
+    id: asked
+    attributes:
+      label: What did you ask for?
+      description: The words you typed, and the page if it's public.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened instead?
+      description: The answer or the error. Take out anything that's private.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where?
+      placeholder: Claude Code 2.1, Windows 11, Chrome 150, Node 24
+    validations:
+      required: true

@@ -1,0 +1,63 @@
+# A tag like v1.1.0 makes a release: every check on every system, then the package as a draft on npm and a release page
+# that isn't public yet. Somebody approves the one on npm and presses Publish on the other. See CONTRIBUTING.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  npm:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # This is how npm knows that it's this file in this repository. There is no password anywhere.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      # The first npm that has drafts and works with this is 11.15.0.
+      - run: npm install --global npm@11.20.0
+      - name: Hand the package to npm as a draft
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME, and package.json says $version."
+            exit 1
+          fi
+          if npm view "keynetic@$version" version > /dev/null 2>&1; then
+            echo "keynetic@$version is on npm already."
+          else
+            # Its own checks have just run, and need what isn't installed in here.
+            npm stage publish --ignore-scripts
+          fi
+
+  page:
+    needs: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm run setup
+      - run: npm run pack --prefix source
+      - run: gh release create "$GITHUB_REF_NAME" keynetic.mcpb --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

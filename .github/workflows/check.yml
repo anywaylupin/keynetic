@@ -1,0 +1,48 @@
+# Everything Keynetic can check by itself, on each system it runs on. Actions are named by their fingerprint, so that
+# nobody can change what runs here.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      # For checks/claude.test.ts, which installs the plugin into an empty Claude Code. It's left out without this.
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - run: npm run setup
+      - run: npm run check --prefix source
+
+  # The oldest Node that people can have. The tests need a newer one, so only the server runs on it.
+  oldest-node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - run: echo "SERVER_NODE=$(which node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm run setup
+      - run: npm test --prefix source -- checks/bare.test.ts

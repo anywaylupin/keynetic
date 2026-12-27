@@ -1,0 +1,43 @@
+# Publish on the release page also brings the MCP Registry up to date, once the package is on npm.
+# From https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/github-actions.mdx
+name: MCP Registry
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PUBLISHER: v1.8.29
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Get the registry's own program, and check who made it
+        run: |
+          file=mcp-publisher_linux_amd64.tar.gz
+          from="https://github.com/modelcontextprotocol/registry/releases/download/$PUBLISHER"
+          curl --fail --location --silent --show-error --remote-name "$from/$file" --remote-name "$from/$file.sigstore.json"
+          cosign verify-blob "$file" --bundle "$file.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$PUBLISHER" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          tar -xzf "$file" mcp-publisher
+      - name: Wait until the package is on npm
+        run: |
+          version=$(node -p "require('./package.json').version")
+          for try in $(seq 40); do
+            npm view "keynetic@$version" version > /dev/null 2>&1 && exit 0
+            sleep 15
+          done
+          echo "keynetic@$version isn't on npm yet. Approve it there, then run this again."
+          exit 1
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

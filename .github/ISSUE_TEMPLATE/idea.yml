@@ -1,0 +1,11 @@
+name: An idea
+description: Something Keynetic should do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: wish
+    attributes:
+      label: What would you like to do?
+      description: A page you know that does it helps more than a long text.
+    validations:
+      required: true
