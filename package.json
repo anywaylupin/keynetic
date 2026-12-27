@@ -45,6 +45,6 @@
     "setup": "npm ci --prefix source",
     "build": "npm run build --prefix source",
     "test": "npm test --prefix source",
-    "prepublishOnly": "npm run check --prefix source"
+    "prepublishOnly": "npm run setup && npm run check --prefix source"
   }
 }

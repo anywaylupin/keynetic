@@ -55,7 +55,7 @@ var package_default = {
     setup: "npm ci --prefix source",
     build: "npm run build --prefix source",
     test: "npm test --prefix source",
-    prepublishOnly: "npm run check --prefix source"
+    prepublishOnly: "npm run setup && npm run check --prefix source"
   }
 };
 
@@ -199,6 +199,44 @@ function withBase(html, url) {
   const own = /<base\s[^>]*?href=["']?([^"'\s>]+)/i.exec(html.replace(/<!--[\s\S]*?-->/g, ""))?.[1] ?? "";
   const href = new URL(URL.canParse(own, url) ? own : "", url).href.replaceAll('"', "%22");
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}<base href="${href}">`) : `<base href="${href}">${html}`;
+}
+
+// engine/standalone.ts
+var MAX_INLINE_BYTES = 5 * 1024 * 1024;
+var inBlock = (css) => css.replace(/<\/(?=style)/gi, "<\\/");
+
+// engine/block.ts
+var BLOCK = /(?<![ \t])[ \t]*(?:<!--|\/\*) keynetic:start (\w+) [\s\S]*?keynetic:end (?:-->|\*\/)(?:\r?\n)?/g;
+var NOTE = "Animations made with Keynetic. Delete this block to take them out.";
+var blocksIn = (text2) => [...text2.matchAll(BLOCK)].map(([, of]) => of);
+var withoutBlocks = (text2, pages) => text2.replace(BLOCK, (block, of) => pages.includes(of) ? "" : block);
+function headOf(html) {
+  const bare = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/gi, (x) => " ".repeat(x.length));
+  const tag = bare.search(/<\/head\s*>|<body\b/i);
+  let at2 = tag < 0 ? html.length : tag;
+  while (/[ \t]/.test(html[at2 - 1] ?? "")) at2--;
+  return at2;
+}
+function lettersOf(bytes) {
+  let text2 = "";
+  for (let i = 0; i < bytes.length; i += 32768) text2 += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return text2;
+}
+function withBlock(before, page, { css, script }, sheet2 = false) {
+  const text2 = withoutBlocks(before, [page]);
+  const lines2 = sheet2 ? [`/* keynetic:start ${page} ${NOTE} */`, css, "/* keynetic:end */", ""] : [
+    `<!-- keynetic:start ${page} ${NOTE} -->`,
+    "<style>",
+    inBlock(css),
+    "</style>",
+    // As a module it runs once the whole page is there.
+    ...script ? ['<script type="module">', script, "</script>"] : [],
+    "<!-- keynetic:end -->",
+    ""
+  ];
+  const block = lines2.join("\n").replaceAll("\n", before.includes("\r\n") ? "\r\n" : "\n");
+  const at2 = sheet2 ? text2.length : headOf(text2);
+  return text2.slice(0, at2) + lettersOf(new TextEncoder().encode(block)) + text2.slice(at2);
 }
 
 // engine/folder.ts
@@ -431,10 +469,6 @@ var SAMPLES = [
     html: ONBOARD
   }
 ];
-
-// engine/standalone.ts
-var MAX_INLINE_BYTES = 5 * 1024 * 1024;
-var inBlock = (css) => css.replace(/<\/(?=style)/gi, "<\\/");
 
 // server/address.ts
 import { createServer } from "node:http";
@@ -2120,55 +2154,26 @@ async function fileFor(from, given) {
     `${built ? "This page was built, so what is added to it is gone after the next build. " : ""}I found no file with the page's <head> in ${dir}. ${HELP}`
   );
 }
-var BLOCK = /(?<![ \t])[ \t]*(?:<!--|\/\*) keynetic:start (\w+) [\s\S]*?keynetic:end (?:-->|\*\/)(?:\r?\n)?/g;
-var hasBlock = (text2) => text2.search(BLOCK) >= 0;
+var hasBlock = (text2) => blocksIn(text2).length > 0;
 async function read(file) {
   if (!MARKUP.test(file) && !STYLES.test(file)) throw new StudioError(`I can't add to ${basename3(file)}. ${HELP}`);
   const text2 = await readFile4(file, "latin1");
   if (text2.includes("\0")) throw new StudioError(`${file} isn't text that I can add to.`);
   return text2;
 }
-function headOf(html) {
-  const bare = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/gi, (x) => " ".repeat(x.length));
-  const tag = bare.search(/<\/head\s*>|<body\b/i);
-  let at2 = tag < 0 ? html.length : tag;
-  while (/[ \t]/.test(html[at2 - 1] ?? "")) at2--;
-  return at2;
-}
-var NOTE = "Animations made with Keynetic. Delete this block to take them out.";
 async function addBlock(file, page, { css, script }) {
   const before = await read(file);
-  const text2 = before.replace(BLOCK, (block2, of) => of === page ? "" : block2);
   const styles = STYLES.test(file);
-  const lines2 = styles ? [`/* keynetic:start ${page} ${NOTE} */`, css, "/* keynetic:end */", ""] : [
-    `<!-- keynetic:start ${page} ${NOTE} -->`,
-    "<style>",
-    inBlock(css),
-    "</style>",
-    // As a module it runs once the whole page is there.
-    ...script ? ['<script type="module">', script, "</script>"] : [],
-    "<!-- keynetic:end -->",
-    ""
-  ];
-  const block = lines2.join("\n").replaceAll("\n", before.includes("\r\n") ? "\r\n" : "\n");
-  const at2 = styles ? text2.length : headOf(text2);
-  const after = text2.slice(0, at2) + Buffer.from(block).toString("latin1") + text2.slice(at2);
+  const after = withBlock(before, page, { css, script }, styles);
   if (after !== before) await writeFile(file, after, "latin1");
   return styles && script ? script : void 0;
 }
 async function takeBlocks(file, page) {
   const before = await read(file);
-  const blocks = [...before.matchAll(BLOCK)];
-  const mine = blocks.filter(([, of]) => of === page);
+  const blocks = blocksIn(before);
+  const mine = blocks.filter((of) => of === page);
   const gone = mine.length ? mine : blocks;
-  if (gone.length) {
-    const ids = new Set(gone.map(([, of]) => of));
-    await writeFile(
-      file,
-      before.replace(BLOCK, (block, of) => ids.has(of) ? "" : block),
-      "latin1"
-    );
-  }
+  if (gone.length) await writeFile(file, withoutBlocks(before, gone), "latin1");
   return gone.length;
 }
 var MADE_UP = /\.(?:css-[a-z\d]{5,}|sc-[a-zA-Z]{5,}|svelte-[a-z\d]{5,}|jsx-\d{4,}|[\w-]+__(?=[\w-]*[\dA-Z])[\w-]{5}|_[\w-]+_[a-z\d]{5}_\d+|(?=[\w-]{0,5}\d)(?=[\w-]{0,5}[A-Z])[\w-]{6}_[a-z][\w-]*)(?![\w-])/g;

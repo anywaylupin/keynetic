@@ -1,5 +1,10 @@
 # What's new
 
+## Next
+
+- An exported page with pictures in several sizes keeps every animation on its own element. Some landed on the next one.
+- Exported pages always say how their letters are written, so accents and curly quotes stay right.
+
 ## 1.0.0
 
 The first version.
