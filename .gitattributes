@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.gif binary
+*.jpg binary
+*.png binary
+*.webp binary
+# Other people's code, as it is on npm.
+server/playwright-core/** -text linguist-vendored
+# Built from source/.
+server/*.js linguist-generated
+server/licenses.txt -text linguist-generated
