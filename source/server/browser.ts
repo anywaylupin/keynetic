@@ -90,6 +90,16 @@ export function agentScript() {
   return agent;
 }
 
+let panel: Promise<string> | undefined;
+
+/** The panel that chats show, as one page. Like the agent, it's built once from source and published as a file. */
+export function panelPage() {
+  panel ??= readFile(new URL('./panel.html', import.meta.url), 'utf8').catch(async () =>
+    (await import('./panel/build.ts')).buildPanel()
+  );
+  return panel;
+}
+
 /** Fetches from Node: no CORS, and local files work. Failures come back as a status. */
 export async function fetchAsset(url: string) {
   try {

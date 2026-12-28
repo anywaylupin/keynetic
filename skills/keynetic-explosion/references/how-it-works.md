@@ -30,7 +30,8 @@ while it burns and fast when it bursts, and the way back with `cubic-bezier(0.2,
 | 0.1 to 1.9 | It shakes, more and more |
 | 0.3 to 2.1 | A hole burns from the middle outwards: brown, then a black edge, then a thin glowing line |
 | 1.6 to 1.8 | It bulges, and tears show between the pieces |
-| 1.9 | It bursts. The pieces are thrown, and the light swells |
+| 1.8 | It pulls itself together and holds still for a blink |
+| 1.9 | It bursts, the middle first and the corners last. The pieces are thrown, and the light swells |
 | 2.0 to 3.4 | The black opens behind it, with a ragged edge like smoke |
 | 3.1 to 5.0 | The light goes down into dust, pieces come to rest, the words come |
 
@@ -39,7 +40,9 @@ while it burns and fast when it bursts, and the way back with `cubic-bezier(0.2,
 | 0.6 to 1.4 | The middle falls into itself |
 | from 0.9 | Dust and light flow in along spirals, faster and faster |
 | 2.4 to 4.2 | The black itself is pulled in, like a towel by a vacuum: slowly at first, then all at once |
-| 3.7 to 4.4 | The pieces come back and close up, with glowing seams |
+| from 0.3 | The pieces hold on: they drift, tremble and turn their edge to the middle |
+| 2.4 to 4.2 | They let go, the light ones first, and fall in faster and faster until they're there |
+| 4.1 to 4.4 | The last ones hit the sheet, it gives a little and closes up, with glowing seams |
 | 4.2 to 4.8 | The seams cool, the paper is the part again, the canvas goes |
 
 ## How each thing is drawn
@@ -68,6 +71,11 @@ way. A small part gets fewer. When frames take too long, it's drawn less sharp b
 
 - **A cause for everything.** It burns, so it gets weak, so the pressure bulges it, so it tears. A
   burst without the second before it looks like a slide change.
+- **Force, not destinations.** A piece that eases from one place to another looks moved. Here it's
+  pushed: a moment to get going, half of its way in 0.3 to 0.4 s, and then only the air brakes it. Its flight fades out
+  over the last 1.5 s while the floating is already there, so it never stops dead when the star is born.
+  Scraps are fast and large sheets slow, the spin dies down with the speed, and a few sheets fly past the eye and out
+  of the window. On the way back it's the other way round: the fastest moment is the last one, and the sheet feels it.
 - **From the inside outwards**, never all at once.
 - **The way back is not the way out in reverse.** It's the next thing that happens: everything flows
   in, and the last thing it pulls in is the black. Playing it backwards looks like a rewind.

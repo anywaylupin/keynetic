@@ -1,5 +1,55 @@
 #!/usr/bin/env node
 // Built from ../source. Change it there, then run `npm run build`.
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
+  }
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+
+// server/panel/build.ts
+var build_exports = {};
+__export(build_exports, {
+  buildPanel: () => buildPanel
+});
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+async function buildPanel() {
+  const { build } = await import("esbuild");
+  const script = async (name) => {
+    const { outputFiles } = await build({
+      bundle: true,
+      minify: true,
+      format: "iife",
+      platform: "browser",
+      target: "es2022",
+      logLevel: "silent",
+      charset: "utf8",
+      write: false,
+      entryPoints: [fileURLToPath(new URL(`./${name}.ts`, import.meta.url))]
+    });
+    return outputFiles[0].text.trim().replace(/<\/(?=script)/gi, "<\\/").replaceAll("<!--", "<\\!--");
+  };
+  const [html, stage, panel2] = await Promise.all([
+    readFile(new URL("./panel.html", import.meta.url), "utf8"),
+    script("stage"),
+    script("panel")
+  ]);
+  return html.replaceAll("\r", "").replace("/*stage*/", () => stage).replace("/*panel*/", () => panel2);
+}
+var init_build = __esm({
+  "server/panel/build.ts"() {
+    "use strict";
+  }
+});
 
 // server/main.ts
 import { StdioServerTransport } from "./libraries.js";
@@ -478,8 +528,8 @@ import { gzip } from "node:zlib";
 
 // server/browser.ts
 import { isUtf8 } from "node:buffer";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { readFile as readFile2 } from "node:fs/promises";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // server/error.ts
 var StudioError = class extends Error {
@@ -542,21 +592,28 @@ var AGENT_BUILD = {
   logLevel: "silent"
 };
 function agentScript() {
-  agent ??= readFile(new URL("./agent.js", import.meta.url), "utf8").catch(async () => {
+  agent ??= readFile2(new URL("./agent.js", import.meta.url), "utf8").catch(async () => {
     const { build } = await import("esbuild");
     const r = await build({
       ...AGENT_BUILD,
-      entryPoints: [fileURLToPath(new URL("./page/agent.ts", import.meta.url))],
+      entryPoints: [fileURLToPath2(new URL("./page/agent.ts", import.meta.url))],
       write: false
     });
     return r.outputFiles[0].text;
   });
   return agent;
 }
+var panel;
+function panelPage() {
+  panel ??= readFile2(new URL("./panel.html", import.meta.url), "utf8").catch(
+    async () => (await Promise.resolve().then(() => (init_build(), build_exports))).buildPanel()
+  );
+  return panel;
+}
 async function fetchAsset(url) {
   try {
     if (url.startsWith("file:")) {
-      const bytes = await readFile(fileURLToPath(url));
+      const bytes = await readFile2(fileURLToPath2(url));
       return {
         status: 200,
         type: typeOf(new URL(url).pathname) ?? "application/octet-stream",
@@ -712,7 +769,7 @@ async function strip(page, frames) {
 }
 
 // server/folder.ts
-import { readdir, readFile as readFile2, realpath, stat } from "node:fs/promises";
+import { readdir, readFile as readFile3, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 var HIDDEN = /^\.|~\d/;
 function onDisk(dir, parts = false) {
@@ -721,7 +778,7 @@ function onDisk(dir, parts = false) {
     try {
       const [top2, file] = await Promise.all([realpath(dir), realpath(join(dir, path))]);
       const way = relative(top2, file);
-      return way.startsWith("..") || isAbsolute(way) ? null : new Blob([await readFile2(file)]);
+      return way.startsWith("..") || isAbsolute(way) ? null : new Blob([await readFile3(file)]);
     } catch {
       return null;
     }
@@ -759,7 +816,7 @@ async function findLocal(path, page) {
   if (parts && page !== void 0) throw new StudioError("page goes with a folder. Give the folder as path.");
   if (parts && !PAGE.test(full))
     throw new StudioError(`${full} isn't an HTML page. Give an .html file, or the folder of a website.`);
-  if (parts && !NEEDS_ADDRESS.test(await readFile2(full, "utf8"))) return { file: full, pages: [], notes: [] };
+  if (parts && !NEEDS_ADDRESS.test(await readFile3(full, "utf8"))) return { file: full, pages: [], notes: [] };
   const dir = parts ? dirname(full) : full;
   const { place, needs } = await findPage(onDisk(dir, parts), parts ? basename(full) : page);
   if (!place) throw new StudioError(await nothingIn(dir, page, needs));
@@ -1383,8 +1440,8 @@ function told({
 
 // server/guides.ts
 import { existsSync } from "node:fs";
-import { readdir as readdir2, readFile as readFile3 } from "node:fs/promises";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { readdir as readdir2, readFile as readFile4 } from "node:fs/promises";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 var GUIDES = {
   keynetic: "one moment, or small motion, on any page",
   "keynetic-timeline": "a homepage that scrolls like a timeline, whose scenes turn into each other",
@@ -1396,7 +1453,7 @@ var GUIDES = {
 var HOME = ["../skills/", "../../skills/"].map((path) => new URL(path, import.meta.url)).find((home) => existsSync(home));
 var at = (path) => {
   if (!HOME) throw new Error("The skills are missing from this install.");
-  return fileURLToPath2(new URL(path, HOME));
+  return fileURLToPath3(new URL(path, HOME));
 };
 var readyFile = (skill, name) => at(`${skill}/assets/${name}`);
 var withoutHead = (text2) => text2.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n+/, "");
@@ -1408,10 +1465,10 @@ async function readGuide(guide, part) {
     const name = part.replace(/^references\//, "").replace(/\.md$/, "");
     if (!known.includes(name))
       throw new StudioError(`${guide} has ${known.length ? `these parts: ${known.join(", ")}` : "no parts"}.`);
-    return readFile3(at(`${guide}/references/${name}.md`), "utf8");
+    return readFile4(at(`${guide}/references/${name}.md`), "utf8");
   }
   return [
-    withoutHead(await readFile3(at(`${guide}/SKILL.md`), "utf8")).trimEnd(),
+    withoutHead(await readFile4(at(`${guide}/SKILL.md`), "utf8")).trimEnd(),
     ...known.length ? [`Its references, for read_guide's part: ${known.join(", ")}.`] : [],
     ...files2.length ? [`Its files are on this computer, to copy: ${files2.map((f) => readyFile(guide, f)).join(", ")}.`] : []
   ].join("\n\n");
@@ -1816,10 +1873,12 @@ function moods(parts) {
 
 // server/studio.ts
 import { randomBytes } from "node:crypto";
-import { mkdir as mkdir3, readFile as readFile6, writeFile as writeFile4 } from "node:fs/promises";
+import { mkdir as mkdir3, readFile as readFile7, writeFile as writeFile4 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname as dirname5, join as join6, resolve as resolve3 } from "node:path";
-import { fileURLToPath as fileURLToPath4, pathToFileURL } from "node:url";
+import { fileURLToPath as fileURLToPath5, pathToFileURL } from "node:url";
+import { promisify as promisify2 } from "node:util";
+import { gzip as gzip2 } from "node:zlib";
 
 // server/escape.ts
 var esc = (s2) => s2.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -2103,9 +2162,9 @@ import { copyFile, mkdir, readdir as readdir3, rm, rmdir, stat as stat3, writeFi
 import { basename as basename4, dirname as dirname4, join as join4 } from "node:path";
 
 // server/website.ts
-import { readFile as readFile4, stat as stat2, writeFile } from "node:fs/promises";
+import { readFile as readFile5, stat as stat2, writeFile } from "node:fs/promises";
 import { basename as basename3, dirname as dirname3, join as join3, relative as relative2, resolve as resolve2 } from "node:path";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
 var MARKUP = /\.(html?|php|liquid|njk|hbs|ejs|erb|twig|jinja2?|j2)$/i;
 var STYLES = /\.(css|scss|less|pcss)$/i;
 var SHARED = [
@@ -2142,7 +2201,7 @@ async function fileFor(from, given) {
   const kind2 = at2 && await kindOf(at2);
   if (kind2 === null) throw new StudioError(`There is nothing at ${at2}. ${HELP}`);
   if (at2 && kind2 === "file") return at2;
-  const own = /^file:/i.test(from) ? fileURLToPath3(from) : void 0;
+  const own = /^file:/i.test(from) ? fileURLToPath4(from) : void 0;
   const built = own ? await projectOf(own) : void 0;
   if (own && !at2 && !built) return own;
   const dir = at2 || built?.dir;
@@ -2157,7 +2216,7 @@ async function fileFor(from, given) {
 var hasBlock = (text2) => blocksIn(text2).length > 0;
 async function read(file) {
   if (!MARKUP.test(file) && !STYLES.test(file)) throw new StudioError(`I can't add to ${basename3(file)}. ${HELP}`);
-  const text2 = await readFile4(file, "latin1");
+  const text2 = await readFile5(file, "latin1");
   if (text2.includes("\0")) throw new StudioError(`${file} isn't text that I can add to.`);
   return text2;
 }
@@ -2376,7 +2435,7 @@ function pairsOf(keys) {
 }
 
 // server/kept.ts
-import { mkdir as mkdir2, readdir as readdir4, readFile as readFile5, rename, rm as rm2, writeFile as writeFile3 } from "node:fs/promises";
+import { mkdir as mkdir2, readdir as readdir4, readFile as readFile6, rename, rm as rm2, writeFile as writeFile3 } from "node:fs/promises";
 import { join as join5 } from "node:path";
 var MOST3 = 20;
 var worked = (k) => Object.keys(k.overrides).length + Object.keys(k.retimes).length > 0;
@@ -2385,7 +2444,7 @@ async function keptIn(dir) {
   const names = await readdir4(dir).catch(() => []);
   const rows = await Promise.all(
     names.filter((n) => n.endsWith(".json")).map(
-      (n) => readFile5(join5(dir, n), "utf8").then((text2) => JSON.parse(text2)).catch(() => null)
+      (n) => readFile6(join5(dir, n), "utf8").then((text2) => JSON.parse(text2)).catch(() => null)
     )
   );
   return rows.filter((r) => r !== null).sort((a, b) => b.changed.localeCompare(a.changed));
@@ -2406,7 +2465,7 @@ async function recall(dir, id) {
   const at2 = files(dir, id);
   if (!at2) return null;
   try {
-    const [changes2, source] = await Promise.all([readFile5(at2.changes, "utf8"), readFile5(at2.page, "utf8")]);
+    const [changes2, source] = await Promise.all([readFile6(at2.changes, "utf8"), readFile6(at2.page, "utf8")]);
     return { ...JSON.parse(changes2), source };
   } catch {
     return null;
@@ -2705,6 +2764,8 @@ var STATE = z.object({
     })
   ).default({})
 });
+var PIECE = 1e5;
+var MOST_PIECES = 100;
 var MOST_LISTED = 20;
 var LOADING = { waitUntil: "load", timeout: 3e4 };
 var siteOf = (id, { dir, parts, place }) => ({
@@ -2748,7 +2809,7 @@ async function load(page, id, input, sample, window2) {
     await page.evaluate(agent2);
     return { source: source2, from: sample ? `sample:${sample.id}` : "inline html", notes: [] };
   }
-  const path = input.path ?? (/^file:/i.test(input.url) ? fileURLToPath4(input.url) : void 0);
+  const path = input.path ?? (/^file:/i.test(input.url) ? fileURLToPath5(input.url) : void 0);
   const found = path === void 0 ? void 0 : await findLocal(path, input.page);
   const missing = /* @__PURE__ */ new Set();
   let url = input.url;
@@ -2774,7 +2835,7 @@ async function load(page, id, input, sample, window2) {
     missing
   };
   const notes = found?.notes ?? [];
-  const sent = found ? await readFile6(found.file, "utf8") : got;
+  const sent = found ? await readFile7(found.file, "utf8") : got;
   const same = sent && withBase(sent, page.url());
   await page.evaluate(agent2);
   if (same && await page.evaluate(`window.__keynetic.asSent(${JSON.stringify(same)})`))
@@ -3410,7 +3471,7 @@ var Studio = class {
     const [part, more] = await this.targets(id, [target]);
     if (more) throw new StudioError(`"${target}" is more than one part of the page. Give the id of one layer.`);
     const { selectors } = await this.call(s2, "code", {}, [part], "");
-    const where = s2.local ? { local: s2.local } : WEBSITE.test(s2.from) ? { url: s2.url } : { path: fileURLToPath4(s2.from) };
+    const where = s2.local ? { local: s2.local } : WEBSITE.test(s2.from) ? { url: s2.url } : { path: fileURLToPath5(s2.from) };
     const { inside, trigger, track } = options;
     return withGraphics(async (browser) => {
       const pictures = await atAddress(
@@ -3557,7 +3618,7 @@ var Studio = class {
         "This page comes from a website. Publishing all of it is for people's own websites: a copy of somebody else's could pass for the real one. Ask the person whose it is. If it's theirs, call again with mine: true. If not, use as: proposal."
       );
     const at2 = resolve3(folder);
-    const before = await readFile6(join6(at2, "index.html"), "utf8").catch(() => null);
+    const before = await readFile7(join6(at2, "index.html"), "utf8").catch(() => null);
     if (before !== null && !madeHere(before))
       throw new StudioError(`${at2} already has an index.html that wasn't made here. Give another folder.`);
     const own = await s2.page.title() || "Untitled page";
@@ -3597,7 +3658,11 @@ var Studio = class {
       const { css, script } = await this.code(s2);
       return { text: css, script: script || void 0 };
     }
-    const site = s2.local && siteOf(id, s2.local);
+    return this.packed(s2, s2, format);
+  }
+  /** A page with everything it needs inside, and these changes on it. */
+  async packed(s2, { overrides, retimes }, format) {
+    const site = s2.local && siteOf(s2.id, s2.local);
     const none = { status: 404, type: "", base64: "" };
     const get = async (url) => {
       if (site && url.startsWith(`${site.origin}/`)) {
@@ -3616,15 +3681,34 @@ var Studio = class {
         there,
         "pack",
         s2.source,
-        s2.overrides,
-        unlessCalm(retimeCss(s2.retimes))
+        overrides,
+        unlessCalm(retimeCss(retimes))
       );
+      if (format === "panel") return { text: await this.call(there, "light", packed2.html) };
       if (format === "artifact") {
         const { html, outside } = await this.call(there, "fit", packed2.html);
         return { text: out(html), outside: outside.map(out) };
       }
       return { text: out(packed2.html), inlined: packed2.inlined, linked: packed2.linked };
     });
+  }
+  /** A page for the panel in a chat, piece by piece. The first one says what was changed on it. */
+  async piece(id, n) {
+    const s2 = await this.get(id);
+    s2.pieces ??= this.packed(s2, { overrides: {}, retimes: {} }, "panel").then(async ({ text: text2 }) => {
+      const data = (await promisify2(gzip2)(text2)).toString("base64");
+      return Array.from({ length: Math.ceil(data.length / PIECE) }, (_, i) => data.slice(i * PIECE, (i + 1) * PIECE));
+    });
+    const pieces = await s2.pieces.catch((e) => {
+      s2.pieces = void 0;
+      throw e;
+    });
+    if (pieces.length > MOST_PIECES)
+      throw new StudioError("This page is too big for the panel. show_page opens it in a window.");
+    if (n >= pieces.length) throw new StudioError(`There are only ${pieces.length} pieces.`);
+    const { title, viewport, overrides, retimes } = s2;
+    const about = n ? void 0 : { title, viewport, overrides, retimes, website: WEBSITE.test(s2.from) };
+    return { data: pieces[n], pieces: pieces.length, about };
   }
   async closePage(id) {
     const s2 = this.sessions.get(id);
@@ -3661,7 +3745,7 @@ async function writeOut(path, text2) {
 
 // server/server.ts
 var INSTRUCTIONS = `Finds what should move on a website, shows it on the real page, and puts the CSS into the website's files. Targets are layer ids or CSS selectors. Times are milliseconds. Answers are short and pictures small to save tokens: ask for more only when you need it.
-To recommend animations for a website: open_page -> suggest_animations (its parts, in a picture) -> make_moment, one thing made for this page, or a ready set with use -> look at the frames and what the checks found, and fix it once -> show_page, so the person can watch it on the real website -> add_to_website, when they want it in the website's files on this computer, or export.
+To recommend animations for a website: open_page -> suggest_animations (its parts, in a picture) -> make_moment, one thing made for this page, or a ready set with use -> look at the frames and what the checks found, and fix it once -> show_page, so the person can watch it on the real website, or show_panel, in the chat -> add_to_website, when they want it in the website's files on this computer, or export.
 To change something: open_page (a url, a file or a website's folder on this computer, html or a sample) -> list_layers for ids -> set_animation (a preset, or keyframes you write) or retime_animation (the page's own keyframes, timed differently) -> preview -> export.
 Pages stay on this computer with their changes: list_pages has the ones from earlier chats.
 A website that needs a sign-in or turns away automated browsers: sign_in opens a window, the person signs in there themselves, then open_page with window. Never ask for a password or a code, and never type one.
@@ -3704,11 +3788,13 @@ var times = z2.number().int().min(1).max(100).optional();
 var direction = z2.enum(["normal", "reverse", "alternate"]).optional();
 var when = z2.enum(["load", "scroll"]).optional();
 var keyframes = z2.string().max(2e4).optional();
+var PANEL = { uri: "ui://keynetic/panel.html", mimeType: "text/html;profile=mcp-app" };
+var APPS = "io.modelcontextprotocol/ui";
 var MOST_TEXT = 2e4;
 function createServer2(studio2 = new Studio()) {
   const server2 = new McpServer(
     { name: "keynetic", title: "Keynetic", version: package_default.version },
-    { instructions: INSTRUCTIONS }
+    { instructions: INSTRUCTIONS, capabilities: { extensions: { [APPS]: {} } } }
   );
   server2.registerTool(
     "open_page",
@@ -3775,6 +3861,31 @@ function createServer2(studio2 = new Studio()) {
         image(picture)
       ];
     })
+  );
+  server2.registerTool(
+    "show_panel",
+    {
+      title: "Show it in the chat",
+      annotations: READS,
+      description: "Play the page in a panel in the chat, for apps that have those: a copy of it with your changes, a timeline to drag, and controls for how long, when and with which easing each part moves. What the person changes there is saved on the page, and export and add_to_website have it. Show it after a change they may want to adjust. For the real website with its scripts, use show_page.",
+      inputSchema: { pageId },
+      _meta: { ui: { resourceUri: PANEL.uri } }
+    },
+    ({ pageId: id }) => run(async () => {
+      await studio2.get(id);
+      return server2.server.getClientCapabilities()?.extensions?.[APPS] ? "The page plays in a panel in the chat. The person can change its timing there. Read it with list_layers before you change the same layers." : "This app may not show panels. If the person sees none, show_page opens the page in a window, and preview has pictures of it.";
+    })
+  );
+  server2.registerTool(
+    "panel_page",
+    {
+      title: "Load the panel",
+      annotations: READS,
+      description: "Only for the panel itself, which gets its page from here. Use show_panel.",
+      inputSchema: { pageId, piece: z2.number().int().min(0) },
+      _meta: { ui: { visibility: ["app"] } }
+    },
+    ({ pageId: id, piece }) => run(() => studio2.piece(id, piece))
   );
   server2.registerTool(
     "list_layers",
@@ -4145,6 +4256,22 @@ ${told(done.seen)}`), image(done.seen.picture)];
     ({ pageId: id }) => run(async () => {
       await studio2.closePage(id);
       return { closed: id, pages: await studio2.list() };
+    })
+  );
+  server2.registerResource(
+    "panel",
+    PANEL.uri,
+    { title: "Panel", description: "What show_panel shows in the chat.", mimeType: PANEL.mimeType },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: PANEL.mimeType,
+          text: await panelPage(),
+          // It loads nothing from anywhere.
+          _meta: { ui: { csp: {}, prefersBorder: true } }
+        }
+      ]
     })
   );
   server2.registerResource(

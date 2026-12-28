@@ -189,7 +189,10 @@ vec2 way(float l) {
   }
   float r = reach * (.1 + 1.25 * far);
   float t = clamp((l - blast - .03 * luck) / (1. - blast), 0., 1.);
-  if (kind == 0) r *= (1. - exp(-4. * t)) / .9817;
+  // Pushed, braked by the air, and slowly at rest, like the pieces.
+  float s = clamp((t - .4) / .6, 0., 1.);
+  t = (t - .6 * (s * s * s - .5 * s * s * s * s)) / .7;
+  if (kind == 0) r *= log(1. + 160. * t * t / (t + .04)) / 5.042;
   r *= 1. + .13 * smoothstep(1., 1.45, l);
   // Whatever is farther out holds on for longer. Then all of it streams along a few bent ways.
   float held = clamp((l - 1.07 - .34 * far - .08 * luck) / .46, 0., 1.), e = .1 * held * (2. - held) + .9 * pow(held, 3.1);
@@ -214,7 +217,7 @@ void main() {
     : smoothstep(blast, blast + .03, life) * (.45 + .55 * near) * (.75 + .25 * sin(clock * (.4 + luck) + luck * 40.));
   a *= 1. - smoothstep(1.58, 1.75, life);
   now -= mouse * (4. + 13. * near) * step(float(kind), .5);
-  now += vec2(sin(clock * .21 + luck * 30.), cos(clock * .17 + luck * 50.)) * 4. * step(float(kind), .5);
+  now += vec2(sin(clock * .21 + luck * 30.), cos(clock * .17 + luck * 50.)) * 8. * step(float(kind), .5);
   k = corner() * vec2(long_ + thick + 1., thick + 1.);
   tint = vec4(kind == 1 ? vec3(.95, .85, .72) : kind == 0 && luck < .35 ? vec3(.5, .45, .4) : warm(roll()), a);
   // What's stretched has the same light on more of its way.
@@ -256,7 +259,8 @@ void main() {
   float dark = shade * (.24 * (1. - smoothstep(-34., 46., under)) + .08 * smoothstep(1., -.5, line));
   float far = length(p - origin) / (frame.x * .62);
   vec3 k = mix(mix(vec3(1., .84, .54), vec3(.96, .6, .25), smoothstep(0., .5, far)), vec3(.82, .43, .27), smoothstep(.5, 1., far));
-  float a = hot * smoothstep(.5, -.5, box(p, frame * .5 - 1., max(round_ - 1., 0.)));
+  // It goes from its edges to the middle, or they'd show once the pieces are gone.
+  float a = hot * smoothstep(.5, mix(-frame.y * .5, -.5, smoothstep(.75, 1., hot)), box(p, frame * .5 - 1., max(round_ - 1., 0.)));
   o = vec4(fire(k) * a, a + dark * (1. - a));
 }`
 };
@@ -312,6 +316,7 @@ flat out vec4 lay;
 flat out vec4 look;
 flat out vec4 mood;
 flat out vec3 burns;
+flat out float spared;
 void main() {
   id = gl_InstanceID;
   load(id);
@@ -322,13 +327,14 @@ void main() {
   look = vec4(x.w, y.w, more.xy);
   mood = vec4(more.zw, dir.y, 0.);
   burns = vec3(until(), reachOf(id), at.z);
+  spared = texelFetch(shape, ivec2(13, id), 0).z;
   gl_Position = put(p);
   normal = up;
   vec2 to = star - at.xy;
   mood.w = atan(to.y, to.x);
 }`,
   fragment: `${FLAT}${ROUND}
-uniform sampler2D shape, page;
+uniform sampler2D shape, page, back;
 uniform vec2 frame, origin;
 uniform float paper, hole, clock, bulge, round_;
 in vec2 p;
@@ -338,6 +344,7 @@ flat in vec4 lay;
 flat in vec4 look;
 flat in vec4 mood;
 flat in vec3 burns;
+flat in float spared;
 out vec4 o;
 /** How far this is from where the fire starts, in widths of the frame, and as uneven as fire is. */
 float way(vec2 q) {
@@ -372,7 +379,7 @@ void main() {
   if (a <= 0.) { o = vec4(0.); return; }
   vec3 k = texture(page, q / frame + .5).rgb;
   float grain = n2(u * vec2(.9, .35) + 4.) * .5 + n2(u * 1.7) * .5 - .5, fibre = n2(u * .32 + 20.);
-  if (behind) k = vec3(.93, .9, .84);
+  if (behind) k = texture(back, q / frame + .5).rgb;
   if (paper > 0.) {
     float f = folds(q), fx = folds(q + vec2(1.5, 0.)) - f, fy = folds(q + vec2(0., 1.5)) - f;
     float lit = (fx * .75 + fy) * (behind ? -1. : 1.) * 3.2 * smoothstep(.25, .75, n2(u * .006 + 60.));
@@ -401,10 +408,12 @@ void main() {
     k = mix(k, g * (1. + .55 * shine) + vec3(.1, .06, .03) * shine, loose);
   }
   // What the fire has done here: from what's gone, over glowing and black, to brown and yellow.
-  float left = way(q) - hole, flames = left;
+  // It goes around what's worth keeping.
+  float spare = spared * .22 * exp(-dot(p, p) / (.06 * size * size));
+  float left = way(q) + spare - hole, flames = left;
   if (loose > 0.) {
     float side = dot(p, dir) / burns.y, s = n2(p / size * 5. + float(id)) * .5 + n2(p / size * 12.) * .28 + n2(p / size * 31.) * .14;
-    left = min(left, (burns.x - side - (s - .46) * 1.15) * .22);
+    left = min(left, (burns.x - side - (s - .46) * 1.15) * .22 + spare);
     float rim = -d / size * .7 + max(0., n2(p / size * 3.4 + float(id) * 3.) - .4) * .34;
     left = min(left, mix(.4, rim + .012, loose));
   }
@@ -416,7 +425,7 @@ void main() {
   // Small flames above whatever burns.
   if (loose < 1. && hole > -.1) {
     vec2 lick = vec2((n2(vec2(u.x * .05, u.y * .03 + clock * 2.6)) - .5) * 26., 17. + 15. * n2(vec2(u.x * .045, clock * 1.3))) * frame.x / 860.;
-    float g = way(q + lick) - hole;
+    float g = way(q + lick) + spare - hole;
     float tongue = smoothstep(.035, -.02, g) * smoothstep(-.1, -.02, g) * smoothstep(.3, .75, n2(vec2(u.x * .085, u.y * .045 + clock * 3.4)));
     over = tongue * smoothstep(-.1, .06, hole) * (1. - loose);
     // Thin paper glows with the light behind it.

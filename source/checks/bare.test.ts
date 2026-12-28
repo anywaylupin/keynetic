@@ -79,6 +79,13 @@ it('does everything from the packed file, with nothing installed', async () => {
   await use('set_animation', { pageId, targets: ['p'], preset: 'slideUp' });
   expect((await use('preview', { pageId, at: [0, 400] })).picture).toBe(true);
 
+  await use('show_panel', { pageId });
+  expect(JSON.parse((await use('panel_page', { pageId, piece: 0 })).text)).toMatchObject({ pieces: 1 });
+
+  const { contents } = await client.readResource({ uri: 'ui://keynetic/panel.html' });
+
+  expect((contents[0] as { text: string }).text).toContain('Built from ../source');
+
   const state = JSON.parse((await use('export', { pageId, format: 'state' })).text);
 
   await use('clear_animation', { pageId, all: true });
@@ -102,5 +109,5 @@ it('does everything from the packed file, with nothing installed', async () => {
 
   // The other two open a window on somebody's screen.
   expect([...used, 'show_page', 'sign_in'].sort()).toEqual(tools.map((t) => t.name).sort());
-  expect(tools).toHaveLength(21);
+  expect(tools).toHaveLength(23);
 });

@@ -2,7 +2,11 @@
 
 ## Next
 
+- `show_panel` plays the page in the chat, in apps that show panels there (MCP Apps). It has a timeline to drag, and you
+  change how long, when and with which easing each part moves. That's saved on the page, and your agent hears of it.
 - An exported page with pictures in several sizes keeps every animation on its own element. Some landed on the next one.
+- The explosion moves by force: the pieces are pushed, braked by the air until they only float, and pulled back faster
+  and faster. Light scraps fly ahead of heavy sheets.
 - Exported pages always say how their letters are written, so accents and curly quotes stay right.
 
 ## 1.0.0

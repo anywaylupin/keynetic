@@ -42,6 +42,12 @@ function dice(seed) {
   };
 }
 var ORIGIN = { x: 0, y: 0 };
+var roomIn = ({ corners }) => Math.min(
+  ...corners.map(([x, y], i) => {
+    const [u, v] = corners[(i + 1) % corners.length];
+    return Math.abs(x * v - u * y) / Math.hypot(u - x, v - y);
+  })
+);
 function cut(shape, side) {
   const left = [];
   for (const [i, a] of shape.entries()) {
@@ -52,18 +58,22 @@ function cut(shape, side) {
   }
   return left;
 }
-function shatter({ w, h }, count, stay, star, stage, free) {
+function shatter({ w, h }, count, stay, star, stage, free, worth = { front: [], back: 0 }) {
   const roll = dice(11);
   const from = [ORIGIN.x * w, ORIGIN.y * h];
-  const seeds = Array.from({ length: count }, () => {
+  const thrownIn = Array.from({ length: count }, () => {
     const [a, far] = [roll() * 2 * Math.PI, roll() ** 1.25];
     return [
       clamp(from[0] + Math.cos(a) * far * w * 0.62, -w * 0.49, w * 0.49),
       clamp(from[1] + Math.sin(a) * far * h * 0.7, -h * 0.49, h * 0.49)
     ];
   });
+  const seeds = [
+    ...worth.front.map(({ x, y }) => [x, y]),
+    ...thrownIn.filter(([x, y]) => worth.front.every((o) => Math.hypot(x - o.x, y - o.y) > 2 * o.r))
+  ];
   const furthest = Math.hypot(w / 2 + Math.abs(from[0]), h / 2 + Math.abs(from[1]));
-  const shards = seeds.flatMap((s) => {
+  const shards = seeds.flatMap((s, i) => {
     let shape = [
       [-w / 2, -h / 2],
       [w / 2, -h / 2],
@@ -86,7 +96,7 @@ function shatter({ w, h }, count, stay, star, stage, free) {
     const far = Math.hypot(home.x - from[0], home.y - from[1]) / furthest;
     const near = roll();
     const tilt = roll() * 2 * Math.PI;
-    const start = 0.2 + 0.24 * roll();
+    const lag = 0.05 * roll();
     return [
       {
         corners,
@@ -96,20 +106,27 @@ function shatter({ w, h }, count, stay, star, stage, free) {
         near,
         scale: lerp(0.4, 1.02, near ** 1.3) * (w < 600 ? 1.1 : 0.86),
         rest: { x: Math.atan2(home.y - from[1], home.x - from[0]) + (roll() - 0.5) * 0.7, y: roll() ** 0.75 },
+        heft: 0,
+        past: false,
         axis: [0.8 * Math.cos(tilt), 0.8 * Math.sin(tilt), 0.6 * (roll() < 0.5 ? -1 : 1)],
         angle: 0.35 + 0.6 * roll(),
         turns: [roll() < 0.6 ? 1 : 0, roll() < 0.5 ? -1 : 0],
-        bend: (roll() < 0.5 ? -1 : 1) * (0.14 + 0.2 * roll()),
+        bend: 0.2 + 0.14 * (roll() + roll()),
         // Whatever is nearest to the middle of the frame is back first.
-        pulled: [start, 0.68 + 0.19 * far],
+        pulled: [lag, 0.68 + 0.19 * far],
         curl: (roll() < 0.5 ? -1 : 1) * (0.7 + 1.1 * roll()),
         burnt: 1,
-        luck: roll() * 40
+        luck: roll() * 40,
+        shows: i < worth.front.length ? "front" : void 0
       }
     ];
   });
   const inner = star.size * 0.3;
-  const kept = [...shards].sort((a, b) => b.size * Math.min(1, b.far / 0.5) - a.size * Math.min(1, a.far / 0.5)).slice(0, stay);
+  const clear = Math.min(inner * 1.6, 0.36 * stage.w);
+  const large = shards.filter((s) => !s.shows).sort((a, b) => b.size * Math.min(1, b.far / 0.5) - a.size * Math.min(1, a.far / 0.5));
+  for (const s of large.filter(({ home: { x, y } }) => Math.hypot(x - from[0], 1.2 * (y - from[1])) > 0.38 * w).sort((a, b) => roomIn(b) - roomIn(a)).slice(0, worth.back))
+    s.shows = "back";
+  const kept = [...shards.filter((s) => s.shows), ...large.filter((s) => !s.shows)].slice(0, stay);
   const reach = (a) => {
     const [c, s] = [Math.cos(a), Math.sin(a)];
     return Math.min(
@@ -122,23 +139,55 @@ function shatter({ w, h }, count, stay, star, stage, free) {
     const r = lerp(inner + 0.4 * s.size * s.scale, Math.max(reach(a), inner) * 1.02, t);
     s.rest = { x: star.x + Math.cos(a) * r, y: star.y + Math.sin(a) * r };
   }
+  const detour = ({ home: { x, y } }, to) => {
+    const [a, b] = [x - from[0], y - from[1]];
+    const [u, v] = [to.x - star.x, to.y - star.y];
+    return 1 - (a * u + b * v) / (Math.hypot(a, b) * Math.hypot(u, v) || 1);
+  };
   for (const [i, s] of kept.entries()) {
     s.near = roll();
     s.scale = lerp(0.34, 1.05, s.near ** 1.4);
     s.burnt = 0.4 + 0.12 * roll();
+    if (s.shows) {
+      s.near = 0.6 + 0.4 * s.near;
+      s.scale = clamp(Math.min(210, 0.44 * stage.w) / s.size, 0.4, 1.25);
+      s.burnt = 0.32;
+      s.curl *= 0.45;
+      s.angle = 0.18 + 0.25 * roll();
+    }
+    if (s.shows === "back") {
+      const lean = 0.25 * (roll() - 0.5);
+      s.axis = [Math.sin(lean), Math.cos(lean), 0];
+      s.angle = Math.PI - s.angle;
+    }
     const wide = 0.42 * s.size * s.scale;
-    const room = ({ x, y }) => Math.min(
-      Math.hypot(x - star.x, y - star.y) - inner * 1.25,
+    const room = ({ x, y }) => -300 * Math.max(0, detour(s, { x, y }) - 0.35) + Math.min(
+      Math.hypot(x - star.x, y - star.y) - clear,
       Math.hypot(Math.max(free.x - x, 0, x - free.x - free.w), Math.max(free.y - y, 0, y - free.y - free.h)),
       ...kept.slice(0, i).map((o) => Math.hypot(x - o.rest.x, y - o.rest.y) - 0.42 * o.size * o.scale)
     ) - wide;
+    const edge = s.shows ? wide : 0;
     let best = s.rest;
     for (let tries = 0; tries < 80; tries++) {
-      const to = { x: stage.w * roll(), y: 48 + (stage.h - 48) * roll() };
+      const to = { x: lerp(edge, stage.w - edge, roll()), y: lerp(48 + edge, stage.h - edge, roll()) };
       if (!tries || room(to) > room(best)) best = to;
-      if (room(best) > 6) break;
+      if (room(best) > (s.shows ? 30 : 6)) break;
     }
     s.rest = best;
+  }
+  const fits = (way, at, room) => (way > 0 ? room - at : at) / Math.abs(way);
+  for (const s of shards.filter((one) => one.burnt === 1 && one.far > 0.3).sort((a, b) => a.luck - b.luck).slice(-(w < 600 ? 2 : 4))) {
+    s.past = true;
+    s.near = 1;
+    const [dx, dy] = [s.home.x - from[0], s.home.y - from[1]];
+    const out = Math.min(fits(dx, star.x, stage.w), fits(dy, star.y, stage.h)) + s.size / Math.hypot(dx, dy);
+    s.rest = { x: star.x + dx * out, y: star.y + dy * out };
+  }
+  const sizes = shards.map((s) => s.size);
+  for (const s of shards) {
+    s.heft = share(s.size, Math.min(...sizes), Math.max(...sizes));
+    if (s.heft < 0.35) s.turns[0] *= 2;
+    s.pulled[0] += 0.2 + 0.21 * (0.55 * share(Math.hypot(s.rest.x - star.x, s.rest.y - star.y), 0, reach(0)) + 0.45 * s.heft);
   }
   return shards.sort((a, b) => a.near - b.near);
 }
@@ -151,33 +200,43 @@ function turned([x, y, z], [a, b, c], angle) {
     z * cos + (a * y - b * x) * sin + c * along
   ];
 }
-var thrown = (t) => (1 - Math.exp(-4.4 * t)) / (1 - Math.exp(-4.4));
-var pulled = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t ** 3 / (t ** 3 + 0.8 * (1 - t) ** 1.7);
+var TIRED = 0.4;
+function flight(life, late) {
+  const t = share(life, TIMES.blast + late, 1);
+  const s = share(t, TIRED, 1);
+  return (t - (1 - TIRED) * (s ** 3 - s ** 4 / 2)) / (1 - (1 - TIRED) / 2);
+}
+var thrown = (t, force) => Math.log1p(force * t * t / (t + 0.04)) / Math.log1p(force / 1.04);
+var settled = (t) => (1 - Math.exp(-4.4 * t)) / (1 - Math.exp(-4.4));
+var pulled = (t) => 0.1 * t ** 2 + 0.9 * t ** 4;
+var ringing = (t) => Math.sin(2.5 * Math.PI * t) * (1 - t) ** 2;
+var holds = (life) => 1 - smooth(share(life, 0.37, 0.381));
 function shakeAt(life, clock, width) {
-  const much = life < TIMES.blast ? share(life, ...TIMES.shake) ** 1.7 * width * 85e-4 : 0;
+  const much = life < TIMES.blast ? share(life, ...TIMES.shake) ** 1.7 * width * 85e-4 * holds(life) : 0;
+  const hit = ringing(share(life, 1.86, 1.932));
   return {
     x: much * (Math.sin(clock * 67) + 0.6 * Math.sin(clock * 103 + 1)),
     y: much * (Math.sin(clock * 79 + 2) + 0.6 * Math.sin(clock * 113)),
-    turn: much / width * 1.3 * Math.sin(clock * 59 + 1),
+    turn: much / width * 1.3 * Math.sin(clock * 59 + 1) + 8e-3 * hit,
     // It draws itself together before it lets go.
-    scale: life < 1 ? 1 - 0.035 * smooth(share(life, 0.35, TIMES.blast)) : 1
+    scale: life < 1 ? 1 - 0.02 * smooth(share(life, 0.34, 0.37)) - 0.04 * smooth(share(life, 0.366, 0.386)) : 1 - 0.035 * hit
   };
 }
 var crackAt = (life, far) => life < 1 ? smooth(share(life, TIMES.crack[0] + 0.095 * far, TIMES.crack[0] + 0.095 * far + 0.05)) : 1 - smooth(share(life, TIMES.heals[0] + 0.02 * (1 - far), TIMES.heals[1] - 0.02 * far));
 var holeAt = (life) => life < 1 ? lerp(-0.36, 0.29, share(life, ...TIMES.burn) ** 0.8) : lerp(0.29, -0.36, during(life, TIMES.mends));
 var FIELDS = 16;
 function place(out, at, s, life, clock, hub, width, mouse, nudge) {
-  const late = 0.03 * s.far;
-  const flown = life < TIMES.blast + late ? 0 : thrown(share(life, TIMES.blast + late, 1));
+  const late = 0.04 * Math.max(0, s.far - 0.4);
+  const t = flight(life, late);
   const back = pulled(share(life - 1, ...s.pulled));
-  const away = flown * (1 - back);
-  const free = smooth(share(life, 0.78, 1)) * (1 - smooth(share(life, 1, 1.16)));
+  const away = settled(t) * (1 - back);
+  const tugged = share(life - 1, 0.05, s.pulled[0] + 0.1) ** 2 * (1 - back);
+  const free = smooth(share(life, 0.6, 1)) * (1 - smooth(share(life, 1, 1.16)));
   const crack = crackAt(life, s.far);
   const shake = shakeAt(life, clock, width);
-  const on = 0.09 * smooth(share(life - 1, 0, s.pulled[0] + 0.12));
   const from = { x: ORIGIN.x * width, y: ORIGIN.y * width * 0.6 };
-  const spread = life < 1 ? 0.011 * crack * (1 - flown) : 8e-3 * crack * back;
-  const rattle = life < TIMES.blast + late ? crack * share(life, 0.27, TIMES.blast) * 1.5 : 0;
+  const spread = life < 1 ? 0.011 * crack * (1 - away) : 8e-3 * crack * back;
+  const rattle = life < TIMES.blast ? crack * share(life, 0.27, TIMES.blast) * 1.5 * holds(life) : 0;
   const hx = s.home.x + (s.home.x - from.x) * spread + rattle * Math.sin(clock * 90 + s.luck * 9);
   const hy = s.home.y + (s.home.y - from.y) * spread + rattle * Math.cos(clock * 83 + s.luck * 7);
   const [c, n] = [Math.cos(shake.turn), Math.sin(shake.turn)];
@@ -185,29 +244,70 @@ function place(out, at, s, life, clock, hub, width, mouse, nudge) {
     x: hub.x + shake.x + (hx * c - hy * n) * shake.scale,
     y: hub.y + shake.y + (hx * n + hy * c) * shake.scale
   };
-  const [dx, dy] = [s.rest.x - hub.x, s.rest.y - hub.y];
-  const arc = s.bend * Math.sin(Math.PI * back ** 0.8) * (life > 1 ? 1 : 0);
-  const drift = 5 * free;
+  const [ox, oy] = [s.rest.x - home.x, s.rest.y - home.y];
+  const long = Math.hypot(ox, oy);
+  const course = Math.atan2(s.home.y - from.y, s.home.x - from.x);
+  const force = lerp(220, 45, s.heft ** 0.6);
+  const way = (l) => {
+    if (l < 1) {
+      const at_ = flight(l, late);
+      const f = thrown(at_, force);
+      const [a2, b2] = [f * (1 - f) * long, f * f];
+      const leaf = 26 * (1 - 0.7 * s.heft) * Math.sin(17 * at_ + s.luck) * smooth(share(at_, 0.05, 0.24)) * (1 - at_) ** 3;
+      return [
+        Math.cos(course) * a2 + ox * b2 - oy / (long || 1) * leaf,
+        Math.sin(course) * a2 + oy * b2 + ox / (long || 1) * leaf
+      ];
+    }
+    const left = 1 - pulled(share(l - 1, ...s.pulled));
+    const reach = left * (1 + 0.13 * (1 - 0.6 * s.heft) * smooth(share(l - 1, 0, s.pulled[0] + 0.12)));
+    const turn = -s.bend * Math.log((left + 0.1) / 1.1);
+    const bump = -Math.min(0.03 * long, 11) * ringing(share(l - 1, s.pulled[1], s.pulled[1] + 0.055));
+    const by2 = reach + bump / (long || 1);
+    const [cos, sin] = [Math.cos(turn) * by2, Math.sin(turn) * by2];
+    return [ox * cos - oy * sin, ox * sin + oy * cos];
+  };
+  const [gx, gy] = way(life);
+  const [wx, wy] = way(life - 22e-4);
+  const [vx, vy] = [gx - wx, gy - wy];
+  const speed = Math.hypot(vx, vy);
+  const tremble = 2.4 * tugged;
+  const drift = lerp(7, 14, s.near) * free;
   const sway = lerp(8, 22, s.near) * away;
-  const x = lerp(home.x, s.rest.x + dx * on, away) - dy * arc + drift * Math.sin(clock * 0.31 + s.luck) - mouse.x * sway + (nudge?.x ?? 0) * away;
-  const y = lerp(home.y, s.rest.y + dy * on, away) + dx * arc + drift * Math.cos(clock * 0.27 + s.luck * 1.7) - mouse.y * sway + (nudge?.y ?? 0) * away;
-  const past = 0.5 * s.near ** 2 * Math.sin(Math.PI * flown) * (life < 1 ? 1 : 0) - 0.22 * Math.sin(Math.PI * back);
-  const scale = lerp(shake.scale, s.scale, away) * (1 + past);
-  const angle = (s.angle + 2 * Math.PI * s.turns[life < 1 ? 0 : 1]) * away;
+  const x = home.x + gx + tremble * Math.sin(clock * 71 + s.luck * 9) + drift * Math.sin(clock * 0.31 + s.luck) - mouse.x * sway + (nudge?.x ?? 0) * away;
+  const y = home.y + gy + tremble * Math.cos(clock * 83 + s.luck * 7) + drift * Math.cos(clock * 0.27 + s.luck * 1.7) - mouse.y * sway + (nudge?.y ?? 0) * away;
+  const flown = thrown(t, force);
+  const past = (life < 1 ? 4 * (0.2 + 0.28 * s.near) * flown * (1 - flown) + (s.past ? 1.6 * Math.sin(Math.PI * settled(t)) : 0) : 0) - 0.22 * Math.sin(Math.PI * back);
+  const scale = Math.min(lerp(shake.scale, s.scale, away) * (1 + past), Math.max(1, 1e3 / s.size));
+  const spun = life < 1 ? Math.log1p(11 * t) / Math.log1p(11) * s.turns[0] : (1 - back) * s.turns[1];
+  const angle = s.angle * away + 2 * Math.PI * spun;
   const wobble = [
-    0.16 * free * Math.sin(clock * 0.43 + s.luck * 2) + (nudge?.turn[0] ?? 0) * away,
-    0.16 * free * Math.sin(clock * 0.37 + s.luck * 3) + (nudge?.turn[1] ?? 0) * away,
-    0.1 * free * Math.sin(clock * 0.29 + s.luck * 5) + (nudge?.turn[2] ?? 0) * away
+    0.26 * free * Math.sin(clock * 0.43 + s.luck * 2) + (nudge?.turn[0] ?? 0) * away,
+    0.26 * free * Math.sin(clock * 0.37 + s.luck * 3) + (nudge?.turn[1] ?? 0) * away,
+    0.17 * free * Math.sin(clock * 0.29 + s.luck * 5) + (nudge?.turn[2] ?? 0) * away
   ];
   const wobbled = Math.hypot(...wobble);
   const by = wobbled ? wobble.map((v) => v / wobbled) : s.axis;
-  const [across, down] = [
+  const sides = [
     [1, 0, 0],
     [0, 1, 0]
   ].map((v) => turned(turned(turned(v, s.axis, angle), by, wobbled), [0, 0, 1], shake.turn * (1 - away)));
-  const loose = life < 1 ? smooth(share(flown, 0.01, 0.2)) : 1 - smooth(share(back, 0.7, 1));
+  const [a, b] = sides;
+  const face = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const [ux, uy] = [ox / (long || 1), oy / (long || 1)];
+  const lean = clamp(face[0] * ux + face[1] * uy, -1, 1);
+  const flat = Math.hypot(face[2], face[0] * uy - face[1] * ux) || 1;
+  const edge = life > 1 ? smooth(share(life - 1, 0.08, s.pulled[0] + 0.08)) : 0;
+  const hinge = [-face[2] * uy / flat, face[2] * ux / flat, (face[0] * uy - face[1] * ux) / flat];
+  const smear = speed ? Math.min(0.5, 0.55 * speed / s.size) / speed ** 2 : 0;
+  const [across, down] = sides.map((v) => {
+    const [p, q, r] = edge ? turned(v, hinge, -Math.asin(lean) * edge) : v;
+    const along = (p * vx + q * vy) * smear;
+    return [p + vx * along, q + vy * along, r];
+  });
+  const loose = life < 1 ? smooth(share(settled(t), 0.01, 0.2)) : 1 - smooth(share(back, 0.7, 1));
   const fire = life < 1 ? smooth(share(life, TIMES.blast + 0.01, 0.62 + 8e-3 * s.luck)) : 1 - smooth(share(back, 0.04, 0.72));
-  const heat = life < 1 ? lerp(crack, 0.1, smooth(share(flown, 0.1, 0.9))) : crack * lerp(0.1, 1, smooth(share(back, 0.5, 1)));
+  const heat = life < 1 ? lerp(crack, 0.1, smooth(share(settled(t), 0.1, 0.9))) : crack * lerp(0.1, 1, smooth(share(back, 0.5, 1)));
   out.set(
     [
       x,
@@ -476,7 +576,10 @@ vec2 way(float l) {
   }
   float r = reach * (.1 + 1.25 * far);
   float t = clamp((l - blast - .03 * luck) / (1. - blast), 0., 1.);
-  if (kind == 0) r *= (1. - exp(-4. * t)) / .9817;
+  // Pushed, braked by the air, and slowly at rest, like the pieces.
+  float s = clamp((t - .4) / .6, 0., 1.);
+  t = (t - .6 * (s * s * s - .5 * s * s * s * s)) / .7;
+  if (kind == 0) r *= log(1. + 160. * t * t / (t + .04)) / 5.042;
   r *= 1. + .13 * smoothstep(1., 1.45, l);
   // Whatever is farther out holds on for longer. Then all of it streams along a few bent ways.
   float held = clamp((l - 1.07 - .34 * far - .08 * luck) / .46, 0., 1.), e = .1 * held * (2. - held) + .9 * pow(held, 3.1);
@@ -501,7 +604,7 @@ void main() {
     : smoothstep(blast, blast + .03, life) * (.45 + .55 * near) * (.75 + .25 * sin(clock * (.4 + luck) + luck * 40.));
   a *= 1. - smoothstep(1.58, 1.75, life);
   now -= mouse * (4. + 13. * near) * step(float(kind), .5);
-  now += vec2(sin(clock * .21 + luck * 30.), cos(clock * .17 + luck * 50.)) * 4. * step(float(kind), .5);
+  now += vec2(sin(clock * .21 + luck * 30.), cos(clock * .17 + luck * 50.)) * 8. * step(float(kind), .5);
   k = corner() * vec2(long_ + thick + 1., thick + 1.);
   tint = vec4(kind == 1 ? vec3(.95, .85, .72) : kind == 0 && luck < .35 ? vec3(.5, .45, .4) : warm(roll()), a);
   // What's stretched has the same light on more of its way.
@@ -541,7 +644,8 @@ void main() {
   float dark = shade * (.24 * (1. - smoothstep(-34., 46., under)) + .08 * smoothstep(1., -.5, line));
   float far = length(p - origin) / (frame.x * .62);
   vec3 k = mix(mix(vec3(1., .84, .54), vec3(.96, .6, .25), smoothstep(0., .5, far)), vec3(.82, .43, .27), smoothstep(.5, 1., far));
-  float a = hot * smoothstep(.5, -.5, box(p, frame * .5 - 1., max(round_ - 1., 0.)));
+  // It goes from its edges to the middle, or they'd show once the pieces are gone.
+  float a = hot * smoothstep(.5, mix(-frame.y * .5, -.5, smoothstep(.75, 1., hot)), box(p, frame * .5 - 1., max(round_ - 1., 0.)));
   o = vec4(fire(k) * a, a + dark * (1. - a));
 }`
 };
@@ -591,6 +695,7 @@ flat out vec4 lay;
 flat out vec4 look;
 flat out vec4 mood;
 flat out vec3 burns;
+flat out float spared;
 void main() {
   id = gl_InstanceID;
   load(id);
@@ -601,13 +706,14 @@ void main() {
   look = vec4(x.w, y.w, more.xy);
   mood = vec4(more.zw, dir.y, 0.);
   burns = vec3(until(), reachOf(id), at.z);
+  spared = texelFetch(shape, ivec2(13, id), 0).z;
   gl_Position = put(p);
   normal = up;
   vec2 to = star - at.xy;
   mood.w = atan(to.y, to.x);
 }`,
   fragment: `${FLAT}${ROUND}
-uniform sampler2D shape, page;
+uniform sampler2D shape, page, back;
 uniform vec2 frame, origin;
 uniform float paper, hole, clock, bulge, round_;
 in vec2 p;
@@ -617,6 +723,7 @@ flat in vec4 lay;
 flat in vec4 look;
 flat in vec4 mood;
 flat in vec3 burns;
+flat in float spared;
 out vec4 o;
 /** How far this is from where the fire starts, in widths of the frame, and as uneven as fire is. */
 float way(vec2 q) {
@@ -651,7 +758,7 @@ void main() {
   if (a <= 0.) { o = vec4(0.); return; }
   vec3 k = texture(page, q / frame + .5).rgb;
   float grain = n2(u * vec2(.9, .35) + 4.) * .5 + n2(u * 1.7) * .5 - .5, fibre = n2(u * .32 + 20.);
-  if (behind) k = vec3(.93, .9, .84);
+  if (behind) k = texture(back, q / frame + .5).rgb;
   if (paper > 0.) {
     float f = folds(q), fx = folds(q + vec2(1.5, 0.)) - f, fy = folds(q + vec2(0., 1.5)) - f;
     float lit = (fx * .75 + fy) * (behind ? -1. : 1.) * 3.2 * smoothstep(.25, .75, n2(u * .006 + 60.));
@@ -680,10 +787,12 @@ void main() {
     k = mix(k, g * (1. + .55 * shine) + vec3(.1, .06, .03) * shine, loose);
   }
   // What the fire has done here: from what's gone, over glowing and black, to brown and yellow.
-  float left = way(q) - hole, flames = left;
+  // It goes around what's worth keeping.
+  float spare = spared * .22 * exp(-dot(p, p) / (.06 * size * size));
+  float left = way(q) + spare - hole, flames = left;
   if (loose > 0.) {
     float side = dot(p, dir) / burns.y, s = n2(p / size * 5. + float(id)) * .5 + n2(p / size * 12.) * .28 + n2(p / size * 31.) * .14;
-    left = min(left, (burns.x - side - (s - .46) * 1.15) * .22);
+    left = min(left, (burns.x - side - (s - .46) * 1.15) * .22 + spare);
     float rim = -d / size * .7 + max(0., n2(p / size * 3.4 + float(id) * 3.) - .4) * .34;
     left = min(left, mix(.4, rim + .012, loose));
   }
@@ -695,7 +804,7 @@ void main() {
   // Small flames above whatever burns.
   if (loose < 1. && hole > -.1) {
     vec2 lick = vec2((n2(vec2(u.x * .05, u.y * .03 + clock * 2.6)) - .5) * 26., 17. + 15. * n2(vec2(u.x * .045, clock * 1.3))) * frame.x / 860.;
-    float g = way(q + lick) - hole;
+    float g = way(q + lick) + spare - hole;
     float tongue = smoothstep(.035, -.02, g) * smoothstep(-.1, -.02, g) * smoothstep(.3, .75, n2(vec2(u.x * .085, u.y * .045 + clock * 3.4)));
     over = tongue * smoothstep(-.1, .06, hole) * (1. - loose);
     // Thin paper glows with the light behind it.
@@ -780,6 +889,7 @@ void main() {
 // explosion/universe.ts
 var SMALL = 4;
 var SHAPE = 25;
+var PAPER = [237, 230, 214];
 function program(gl, [vertex, fragment], fire) {
   const made = gl.createProgram();
   for (const [type, source] of [
@@ -873,6 +983,9 @@ function universe(canvas, { own, fire } = {}) {
   };
   const [unlit, clouds] = [texture(gl.LINEAR), texture(gl.LINEAR, gl.MIRRORED_REPEAT)];
   const [page, shapes, turns] = [texture(gl.LINEAR), texture(gl.NEAREST), texture(gl.NEAREST)];
+  const behind = texture(gl.LINEAR);
+  gl.activeTexture(gl.TEXTURE0 + behind.unit);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...PAPER, 255]));
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   let set;
   let [reach, sharp, small] = [1, [1, 1], [1, 1]];
@@ -924,7 +1037,7 @@ function universe(canvas, { own, fire } = {}) {
       into(clouds, () => haze({ step_: SMALL, mid: xy(next.star), reach }), small);
       dimmed = false;
       const edges = new Float32Array(shards.length * SHAPE * 4);
-      for (const [i, { corners, home, size }] of shards.entries()) {
+      for (const [i, { corners, home, size, shows }] of shards.entries()) {
         const row = i * SHAPE * 4;
         edges.set([home.x, home.y, size, corners.length], row);
         for (const [k, a] of corners.entries()) {
@@ -937,14 +1050,17 @@ function universe(canvas, { own, fire } = {}) {
             ([, y]) => Math.abs(Math.abs(y + home.y) - next.frame.h / 2) < 0.01 && Math.abs(a[1] - b[1]) < 0.01
           );
           edges.set([nx, ny, nx * a[0] + ny * a[1], outer ? 2 : 1], row + 4 * (1 + k));
-          edges.set(a, row + 4 * (13 + k));
+          edges.set([...a, shows ? 1 : 0], row + 4 * (13 + k));
         }
       }
       gl.activeTexture(gl.TEXTURE0 + shapes.unit);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, SHAPE, shards.length, 0, gl.RGBA, gl.FLOAT, edges);
     },
-    /** What's in the frame. */
-    page: page.picture,
+    /** What's in the frame, and what's on its back, as large and seen through it. Without one it's plain paper. */
+    page(image, back) {
+      page.picture(image);
+      if (back) behind.picture(back);
+    },
     draw({ life, clock, mouse, pulse, states }) {
       if (!set) return;
       const { w, h, dpr, hub, shards, night, round = 12, shadow = 1 } = set;
@@ -980,7 +1096,7 @@ function universe(canvas, { own, fire } = {}) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      const open = 1.9 * smooth(share(life, 0.33, 0.58));
+      const open = 1.9 * smooth(share(life, 0.33, 0.58)) + smooth(share(life, 0.55, 0.75));
       if (open && life < TIMES.towel[1]) {
         cloth({
           light: { int: unlit.unit },
@@ -1049,7 +1165,7 @@ function universe(canvas, { own, fire } = {}) {
       };
       const hole = holeAt(life);
       const paper = life < 1 ? during(life, TIMES.paper) : 1 - during(life, [1.86, 1.925]);
-      pieces({ ...at, page: { int: page.unit }, paper, hole, round_: round });
+      pieces({ ...at, page: { int: page.unit }, back: { int: behind.unit }, paper, hole, round_: round });
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6 * SQUARES ** 2, shards.length);
       if (life > TIMES.blast && life < 1.87) {
         const each = phone ? 70 : 130;

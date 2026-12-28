@@ -183,6 +183,15 @@ export function tagElements(doc: Document): Layer[] {
   return layers;
 }
 
+/** The layers of a page that has their ids in its markup already. */
+export const layersOf = (doc: Document): Layer[] =>
+  [...doc.querySelectorAll(`[${ATTR}]`)].map((el) => ({
+    id: el.getAttribute(ATTR) as string,
+    label: label(el),
+    selector: selectorOf(el),
+    depth: 0
+  }));
+
 /** The shortest selector that finds this element and no other. */
 export function selectorFor(el: Element): string {
   const alone = (selector: string) => el.ownerDocument.querySelectorAll(selector).length === 1;

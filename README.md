@@ -62,9 +62,12 @@ below.
 
 ![Open: the page in your own Chrome. Suggest: its parts, marked and numbered. Make: frames of one moment. Put in: a marked block of CSS in the website's file.](assets/how.webp)
 
-Your agent gets 21 small tools for this, and answers in lines and small pictures instead of whole pages, which is what
+Your agent gets 22 small tools for this, and answers in lines and small pictures instead of whole pages, which is what
 keeps it cheap. The skills tell it what good motion is. Without the tools they still work, and the agent writes the CSS
 by hand.
+
+In apps that show panels in the chat, like Claude's, ask to see it there: the page plays with a timeline to drag, and you
+change how long, when and how each part moves yourself.
 
 ## On your computer
 

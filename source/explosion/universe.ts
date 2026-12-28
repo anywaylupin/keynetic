@@ -13,6 +13,9 @@ const SMALL = 4;
 /** Texels a piece's shape takes: what it is, up to 12 edges and as many corners. */
 const SHAPE = 25;
 
+/** The back of the paper: red, green and blue, 0 to 255. */
+export const PAPER = [237, 230, 214] as const;
+
 /** Everything that stays the same until the window changes. Places and sizes are in px of the window. */
 export interface Setting extends Size {
   dpr: number;
@@ -171,6 +174,11 @@ export function universe<T extends Own = Own>(
 
   const [page, shapes, turns] = [texture(gl.LINEAR), texture(gl.NEAREST), texture(gl.NEAREST)];
 
+  const behind = texture(gl.LINEAR);
+
+  gl.activeTexture(gl.TEXTURE0 + behind.unit);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...PAPER, 255]));
+
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   let set: Setting | undefined;
@@ -236,7 +244,7 @@ export function universe<T extends Own = Own>(
 
       const edges = new Float32Array(shards.length * SHAPE * 4);
 
-      for (const [i, { corners, home, size }] of shards.entries()) {
+      for (const [i, { corners, home, size, shows }] of shards.entries()) {
         const row = i * SHAPE * 4;
 
         edges.set([home.x, home.y, size, corners.length], row);
@@ -260,15 +268,18 @@ export function universe<T extends Own = Own>(
             );
 
           edges.set([nx, ny, nx * a[0] + ny * a[1], outer ? 2 : 1], row + 4 * (1 + k));
-          edges.set(a, row + 4 * (13 + k));
+          edges.set([...a, shows ? 1 : 0], row + 4 * (13 + k));
         }
       }
       gl.activeTexture(gl.TEXTURE0 + shapes.unit);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, SHAPE, shards.length, 0, gl.RGBA, gl.FLOAT, edges);
     },
 
-    /** What's in the frame. */
-    page: page.picture,
+    /** What's in the frame, and what's on its back, as large and seen through it. Without one it's plain paper. */
+    page(image: TexImageSource, back?: TexImageSource) {
+      page.picture(image);
+      if (back) behind.picture(back);
+    },
 
     draw({ life, clock, mouse, pulse, states }: Moment) {
       if (!set) return;
@@ -318,7 +329,8 @@ export function universe<T extends Own = Own>(
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      const open = 1.9 * smooth(share(life, 0.33, 0.58));
+      // Its edge is uneven, so the farthest corners take a little longer.
+      const open = 1.9 * smooth(share(life, 0.33, 0.58)) + smooth(share(life, 0.55, 0.75));
 
       if (open && life < TIMES.towel[1]) {
         cloth({
@@ -398,7 +410,7 @@ export function universe<T extends Own = Own>(
 
       const paper = life < 1 ? during(life, TIMES.paper) : 1 - during(life, [1.86, 1.925]);
 
-      pieces({ ...at, page: { int: page.unit }, paper, hole, round_: round });
+      pieces({ ...at, page: { int: page.unit }, back: { int: behind.unit }, paper, hole, round_: round });
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6 * SQUARES ** 2, shards.length);
       if (life > TIMES.blast && life < 1.87) {
         const each = phone ? 70 : 130;

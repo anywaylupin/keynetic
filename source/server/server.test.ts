@@ -54,6 +54,8 @@ describe('keynetic MCP', () => {
 
     expect(names('readOnlyHint')).toEqual([
       'list_pages',
+      'show_panel',
+      'panel_page',
       'list_layers',
       'get_timeline',
       'preview',
