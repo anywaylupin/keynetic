@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Keynetic</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: var(--color-background-primary, #fff);
+  --raised: var(--color-background-secondary, #f5f4ef);
+  --ink: var(--color-text-primary, #1f1e1b);
+  --soft: var(--color-text-secondary, #65635b);
+  --line: var(--color-border-primary, #dddacf);
+  --mark: #c6613f;
+  --bar: #e3b6a4;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: var(--color-background-primary, #262624);
+  --raised: var(--color-background-secondary, #32312e);
+  --ink: var(--color-text-primary, #f3f1ea);
+  --soft: var(--color-text-secondary, #b4b1a6);
+  --line: var(--color-border-primary, #4a4843);
+  --mark: #d97757;
+  --bar: #7c4c3b;
+}
+* { box-sizing: border-box; }
+html { background: transparent; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 13px/1.4 var(--font-sans, system-ui, sans-serif); }
+button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+button:hover { background: var(--raised); }
+:focus-visible { outline: 2px solid var(--mark); outline-offset: 1px; }
+output, .time { font-variant-numeric: tabular-nums; }
+
+#screen { position: relative; overflow: hidden; background: var(--raised); border-bottom: 1px solid var(--line); }
+#page { display: block; border: 0; background: #fff; transform-origin: 0 0; }
+#note { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--soft); background: var(--raised); }
+
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.bar button { height: 32px; min-width: 32px; padding: 0 8px; }
+#play { display: grid; place-content: center; padding: 0; background: var(--mark); color: #fff; }
+#play:hover { filter: brightness(1.08); }
+#play svg, #full svg { display: block; width: 16px; height: 16px; }
+#play[aria-label="Pause"] .go, #play[aria-label="Play"] .wait { display: none; }
+.time { min-width: 92px; color: var(--soft); }
+.time b { color: var(--ink); font-weight: 600; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#rates { display: flex; margin-left: auto; }
+#rates button { color: var(--soft); }
+#rates [aria-pressed="true"] { color: var(--ink); }
+button[aria-pressed="true"] { background: var(--raised); color: var(--ink); border-color: var(--line); }
+
+/* The playhead goes over the slider and the rows alike, from the same left edge to the same right one. */
+#timeline { --names: 132px; position: relative; padding: 0 12px 8px; }
+#at { display: block; width: calc(100% - var(--names)); height: 20px; margin: 0 0 0 var(--names); appearance: none; background: none; cursor: ew-resize; }
+#at::-webkit-slider-runnable-track { height: 20px; border-bottom: 1px solid var(--line); }
+#at::-moz-range-track { height: 20px; border-bottom: 1px solid var(--line); }
+#at::-webkit-slider-thumb { appearance: none; width: 12px; height: 14px; margin-top: 5px; border-radius: 3px 3px 6px 6px; background: var(--mark); }
+#at::-moz-range-thumb { width: 12px; height: 14px; border: 0; border-radius: 3px 3px 6px 6px; background: var(--mark); }
+#rows { max-height: 154px; overflow-y: auto; scrollbar-width: none; }
+.row { display: flex; align-items: center; width: 100%; height: 28px; padding: 0; border: 0; text-align: left; }
+.row span { flex: 0 0 var(--names); padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft); }
+.row[aria-pressed="true"] span { color: var(--ink); font-weight: 600; }
+.lane { position: relative; flex: 1; height: 100%; margin: 0 6px; overflow: hidden; }
+.lane i { position: absolute; top: 9px; height: 10px; min-width: 3px; border-radius: 3px; background: var(--bar); }
+.row[aria-pressed="true"] .lane i { background: var(--mark); }
+
+#head { position: absolute; z-index: 1; top: 18px; bottom: 8px; left: calc(12px + var(--names) + 6px); right: 18px; pointer-events: none; }
+#head i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mark); }
+
+#controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; padding: 12px; border-top: 1px solid var(--line); }
+#controls label { display: grid; grid-template-columns: 1fr auto; color: var(--soft); }
+#controls output { color: var(--ink); }
+#controls input { grid-column: 1 / -1; width: 100%; margin: 6px 0 0; accent-color: var(--mark); }
+#feels { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+#feels button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border-color: var(--line); color: var(--soft); }
+#feels [aria-pressed="true"] { border-color: var(--mark); color: var(--ink); }
+#feels svg { width: 16px; height: 16px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; }
+#said { min-height: 18px; margin: 0; padding: 0 12px 10px; color: var(--soft); }
+#said.wrong { color: var(--color-text-danger, var(--mark)); }
+#note[hidden], #controls[hidden] { display: none; }
+@media (max-width: 480px) {
+  #timeline { --names: 88px; }
+  #controls { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div id="screen"><iframe id="page" title="The page" sandbox="allow-scripts"></iframe><div id="note" role="status">Opening the page…</div></div>
+<main id="tools" hidden>
+<div class="bar">
+<button id="play" type="button" aria-label="Play"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path class="go" d="M4 2.5v11l9-5.5z"/><path class="wait" d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button>
+<span class="time"><b id="now">0.00</b> / <span id="end">0.00</span> s</span>
+<fieldset id="rates" aria-label="Playback speed"></fieldset>
+<button id="full" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+</div>
+<div id="timeline"><input id="at" type="range" min="0" value="0" step="1" aria-label="Playhead"><div id="head"><i></i></div><div id="rows"></div></div>
+<section id="controls" aria-label="Timing" hidden>
+<label>Length <output id="long"></output><input id="duration" type="range" min="50" step="50"></label>
+<label>Starts after <output id="after"></output><input id="delay" type="range" min="0" step="50"></label>
+<fieldset id="feels" aria-label="Easing"></fieldset>
+</section>
+<p id="said" role="status"></p>
+</main>
+<script type="text/plain" id="stage">/*stage*/</script>
+<script>/*panel*/</script>
+</body>
+</html>

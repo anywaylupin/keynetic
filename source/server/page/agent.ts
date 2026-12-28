@@ -21,7 +21,7 @@ import {
   tracks
 } from '../../engine/index.ts';
 import { AWAY, putAway } from '../copy.ts';
-import { fit } from './fit.ts';
+import { fit, light } from './fit.ts';
 import { look } from './look.ts';
 import { outline } from './outline.ts';
 
@@ -306,5 +306,6 @@ async function pack(source: string, overrides: Record<string, AnimSpec>, retimeC
   supports,
   refused,
   pack,
-  fit
+  fit,
+  light
 };

@@ -7,7 +7,7 @@ const OPEN =
 const AVIF = /data:image\/avif;base64,[A-Za-z0-9+/=]+/g;
 
 /** Artifacts can't show AVIF to people outside the organization. */
-async function toWebp(uri: string) {
+async function toWebp(uri: string, quality = 0.9) {
   try {
     const picture = await createImageBitmap(await (await fetch(uri)).blob());
 
@@ -16,7 +16,7 @@ async function toWebp(uri: string) {
     canvas.width = picture.width;
     canvas.height = picture.height;
     canvas.getContext('2d')?.drawImage(picture, 0, 0);
-    return canvas.toDataURL('image/webp', 0.9);
+    return canvas.toDataURL('image/webp', quality);
   } catch {
     return uri;
   }
@@ -71,4 +71,30 @@ export async function fit(html: string) {
   for (const uri of new Set(text.match(AVIF))) text = text.replaceAll(uri, await toWebp(uri));
 
   return { html: text, outside: [...outside] };
+}
+
+/** Pictures that are worth making smaller, in characters. */
+const BIG = /data:image\/(?:png|jpeg|webp|avif);base64,[A-Za-z0-9+/=]{60000,}/g;
+
+/**
+ * A packed page for the panel in a chat, which gets it in pieces: without anything that runs or plays, and with lighter
+ * pictures of the same size. Ids stay as they are.
+ */
+export async function light(packed: string) {
+  // biome-ignore lint/suspicious/noFocusedTests: it's the function above
+  const doc = new DOMParser().parseFromString((await fit(packed)).html, 'text/html');
+
+  for (const el of doc.querySelectorAll('script, noscript, link[rel~="icon"]')) el.remove();
+  for (const frame of doc.querySelectorAll('iframe, object, embed'))
+    for (const attr of ['src', 'srcdoc', 'data']) frame.removeAttribute(attr);
+  for (const video of doc.querySelectorAll('video, audio, video source, audio source')) video.removeAttribute('src');
+
+  let text = `<!doctype html>\n${doc.documentElement.outerHTML}`;
+
+  for (const uri of new Set(text.match(BIG))) {
+    const small = await toWebp(uri, 0.75);
+
+    if (small.length < uri.length) text = text.replaceAll(uri, small);
+  }
+  return text;
 }

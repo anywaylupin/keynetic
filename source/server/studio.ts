@@ -3,6 +3,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import {
   type AnimSpec,
@@ -45,6 +47,7 @@ import { forget, type Kept, keep, keptIn, recall } from './kept.ts';
 import { z } from './libraries.ts';
 import { liveScript } from './live.ts';
 import { endOf, type Mood, moods, ORDER, type Part } from './motion.ts';
+import type { About, Piece } from './panel/messages.ts';
 import { type Moving, type Proposal, plan, proposalHtml } from './proposal.ts';
 import { exportRetimeCss, type Retime, retimeCss, unlessCalm } from './retime.ts';
 import { addBlock, fileFor, hasBlock, madeUp, takeBlocks } from './website.ts';
@@ -69,6 +72,8 @@ interface Session extends Kept {
   /** Read from the window, where somebody may have signed in. */
   signedIn: boolean;
   layers: Layer[];
+  /** Its markup for the panel, zipped and in pieces. The changes aren't in there, so it stays the same. */
+  pieces?: Promise<string[]>;
 }
 
 export interface LayerRow extends Layer {
@@ -201,6 +206,12 @@ const STATE = z.object({
     )
     .default({})
 });
+
+/** Apps don't hand the panel an answer of more than about 150,000 characters. */
+const PIECE = 100_000;
+
+/** The biggest page for the panel, in pieces. */
+const MOST_PIECES = 100;
 
 /** How many files or pages to name. */
 const MOST_LISTED = 20;
@@ -1468,8 +1479,16 @@ export class Studio {
 
       return { text: css, script: script || undefined };
     }
+    return this.packed(s, s, format);
+  }
 
-    const site = s.local && siteOf(id, s.local);
+  /** A page with everything it needs inside, and these changes on it. */
+  private async packed(
+    s: Session,
+    { overrides, retimes }: Pick<Kept, 'overrides' | 'retimes'>,
+    format: 'standalone' | 'artifact' | 'panel'
+  ) {
+    const site = s.local && siteOf(s.id, s.local);
 
     const none = { status: 404, type: '', base64: '' };
 
@@ -1498,9 +1517,11 @@ export class Studio {
         there,
         'pack',
         s.source,
-        s.overrides,
-        unlessCalm(retimeCss(s.retimes))
+        overrides,
+        unlessCalm(retimeCss(retimes))
       );
+
+      if (format === 'panel') return { text: await this.call<string>(there, 'light', packed.html) };
 
       if (format === 'artifact') {
         const { html, outside } = await this.call<{ html: string; outside: string[] }>(there, 'fit', packed.html);
@@ -1509,6 +1530,34 @@ export class Studio {
       }
       return { text: out(packed.html), inlined: packed.inlined, linked: packed.linked };
     });
+  }
+
+  /** A page for the panel in a chat, piece by piece. The first one says what was changed on it. */
+  async piece(id: string, n: number): Promise<Piece> {
+    const s = await this.get(id);
+
+    s.pieces ??= this.packed(s, { overrides: {}, retimes: {} }, 'panel').then(async ({ text }) => {
+      const data = (await promisify(gzip)(text)).toString('base64');
+
+      return Array.from({ length: Math.ceil(data.length / PIECE) }, (_, i) => data.slice(i * PIECE, (i + 1) * PIECE));
+    });
+
+    const pieces = await s.pieces.catch((e) => {
+      s.pieces = undefined;
+      throw e;
+    });
+
+    if (pieces.length > MOST_PIECES)
+      throw new StudioError('This page is too big for the panel. show_page opens it in a window.');
+    if (n >= pieces.length) throw new StudioError(`There are only ${pieces.length} pieces.`);
+
+    const { title, viewport, overrides, retimes } = s;
+
+    const about: About | undefined = n
+      ? undefined
+      : { title, viewport, overrides, retimes, website: WEBSITE.test(s.from) };
+
+    return { data: pieces[n], pieces: pieces.length, about };
   }
 
   async closePage(id: string) {

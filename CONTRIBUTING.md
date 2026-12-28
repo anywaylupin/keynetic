@@ -9,6 +9,7 @@ than an hour, please ask there first.
 |---|---|
 | `skills/` | What an agent reads. One folder for each skill, `references/` for what it only needs sometimes |
 | `source/server/` | The MCP server. `server.ts` has the tools, `studio.ts` the pages that are open |
+| `source/server/panel/` | The panel that `show_panel` puts in a chat |
 | `source/engine/` | What happens to a page: presets, keyframes, the exported CSS |
 | `source/explosion/` | The paper explosion |
 | `source/listing.json` | What people read about Keynetic in a store |

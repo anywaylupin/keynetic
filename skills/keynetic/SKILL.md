@@ -50,7 +50,8 @@ For when someone gives a website and asks what could move, or only says to make 
 4. Look at the frames and read what the checks found. Fix all of it in one go, and look once
    more. The headline and the main button have to be readable in the first frame.
 5. `show_page` plays it on the real website in a window. Say that the website itself hasn't
-   changed, and what `missing` lists.
+   changed, and what `missing` lists. `show_panel` plays a copy in the chat instead, where the person
+   can change the timing themselves. Not every app has panels.
 6. Tell the person in a few sentences what moves, why it suits this page, and what you left
    still. Offer to put it into the website's files when they're on this computer, to export it, or
    to try another idea.

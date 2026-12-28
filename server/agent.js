@@ -489,14 +489,14 @@ ${doc.documentElement.outerHTML}`, inlined, linked };
   // server/page/fit.ts
   var OPEN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm|unpkg\.com|cdn\.tailwindcss\.com|code\.jquery\.com|cdn\.plot\.ly|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
   var AVIF = /data:image\/avif;base64,[A-Za-z0-9+/=]+/g;
-  async function toWebp(uri) {
+  async function toWebp(uri, quality = 0.9) {
     try {
       const picture = await createImageBitmap(await (await fetch(uri)).blob());
       const canvas = document.createElement("canvas");
       canvas.width = picture.width;
       canvas.height = picture.height;
       canvas.getContext("2d")?.drawImage(picture, 0, 0);
-      return canvas.toDataURL("image/webp", 0.9);
+      return canvas.toDataURL("image/webp", quality);
     } catch {
       return uri;
     }
@@ -536,6 +536,21 @@ ${doc.documentElement.outerHTML}`, inlined, linked };
 ${doc.documentElement.outerHTML}`;
     for (const uri of new Set(text.match(AVIF))) text = text.replaceAll(uri, await toWebp(uri));
     return { html: text, outside: [...outside] };
+  }
+  var BIG = /data:image\/(?:png|jpeg|webp|avif);base64,[A-Za-z0-9+/=]{60000,}/g;
+  async function light(packed) {
+    const doc = new DOMParser().parseFromString((await fit(packed)).html, "text/html");
+    for (const el of doc.querySelectorAll('script, noscript, link[rel~="icon"]')) el.remove();
+    for (const frame of doc.querySelectorAll("iframe, object, embed"))
+      for (const attr of ["src", "srcdoc", "data"]) frame.removeAttribute(attr);
+    for (const video of doc.querySelectorAll("video, audio, video source, audio source")) video.removeAttribute("src");
+    let text = `<!doctype html>
+${doc.documentElement.outerHTML}`;
+    for (const uri of new Set(text.match(BIG))) {
+      const small = await toWebp(uri, 0.75);
+      if (small.length < uri.length) text = text.replaceAll(uri, small);
+    }
+    return text;
   }
 
   // server/page/look.ts
@@ -963,6 +978,7 @@ ${doc.documentElement.outerHTML}`;
     supports,
     refused,
     pack,
-    fit
+    fit,
+    light
   };
 })();

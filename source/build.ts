@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { type BuildOptions, build } from 'esbuild';
 import { manifests } from './manifests.ts';
 import { AGENT_BUILD } from './server/browser.ts';
+import { buildPanel } from './server/panel/build.ts';
 
 /** The repository. */
 export const ROOT = new URL('../', import.meta.url);
@@ -93,7 +94,7 @@ async function licences(files: string[]) {
 
 /** Everything that's built: each file's path in the repository, and what's in it. */
 export async function built() {
-  const [main, libraries, agent, explosion] = await Promise.all([
+  const [main, libraries, agent, explosion, panel] = await Promise.all([
     bundle('./server/main.ts', { ...SERVER, banner: { js: `// ${MADE}` } }),
     bundle('./server/libraries.ts', {
       ...SERVER,
@@ -111,12 +112,17 @@ export async function built() {
    Noise after Inigo Quilez, (c) 2013, and Dave Hoskins, (c) 2014, random numbers after PCG, (c) 2014 Melissa O'Neill,
    all MIT. */`
       }
-    })
+    }),
+    buildPanel()
   ]);
 
   return new Map<string, Buffer>([
     ['server/main.js', main.data],
     ['server/agent.js', agent.data],
+    [
+      'server/panel.html',
+      Buffer.from(panel.replace('<!doctype html>', `<!doctype html>\n<!-- What chats show. ${MADE} -->`))
+    ],
     ['server/libraries.js', libraries.data],
     ['server/licenses.txt', Buffer.from(await licences(libraries.inputs))],
     ...(await Promise.all(

@@ -3,7 +3,7 @@ import published from '../../package.json' with { type: 'json' };
 import { EASINGS, PRESETS, SAMPLES } from '../engine/index.ts';
 import { atAddress } from './address.ts';
 import { added, alike, checked, moving, overview } from './brief.ts';
-import { withGraphics } from './browser.ts';
+import { panelPage, withGraphics } from './browser.ts';
 import { inWords, StudioError } from './error.ts';
 import { film, told } from './film.ts';
 import { GUIDES, readGuide } from './guides.ts';
@@ -14,7 +14,7 @@ import { parseViewport, Studio, USUAL, writeOut } from './studio.ts';
 
 /** Apps cut this off, some after about 2,000 characters, so what a tool can say itself is in its description. */
 const INSTRUCTIONS = `Finds what should move on a website, shows it on the real page, and puts the CSS into the website's files. Targets are layer ids or CSS selectors. Times are milliseconds. Answers are short and pictures small to save tokens: ask for more only when you need it.
-To recommend animations for a website: open_page -> suggest_animations (its parts, in a picture) -> make_moment, one thing made for this page, or a ready set with use -> look at the frames and what the checks found, and fix it once -> show_page, so the person can watch it on the real website -> add_to_website, when they want it in the website's files on this computer, or export.
+To recommend animations for a website: open_page -> suggest_animations (its parts, in a picture) -> make_moment, one thing made for this page, or a ready set with use -> look at the frames and what the checks found, and fix it once -> show_page, so the person can watch it on the real website, or show_panel, in the chat -> add_to_website, when they want it in the website's files on this computer, or export.
 To change something: open_page (a url, a file or a website's folder on this computer, html or a sample) -> list_layers for ids -> set_animation (a preset, or keyframes you write) or retime_animation (the page's own keyframes, timed differently) -> preview -> export.
 Pages stay on this computer with their changes: list_pages has the ones from earlier chats.
 A website that needs a sign-in or turns away automated browsers: sign_in opens a window, the person signs in there themselves, then open_page with window. Never ask for a password or a code, and never type one.
@@ -85,13 +85,18 @@ const when = z.enum(['load', 'scroll']).optional();
 
 const keyframes = z.string().max(20_000).optional();
 
+/** The panel, by the names that MCP Apps has for these things. Apps that don't know them leave them out. */
+const PANEL = { uri: 'ui://keynetic/panel.html', mimeType: 'text/html;profile=mcp-app' };
+
+const APPS = 'io.modelcontextprotocol/ui';
+
 /** A longer export would fill up the chat. */
 const MOST_TEXT = 20_000;
 
 export function createServer(studio = new Studio()) {
   const server = new McpServer(
     { name: 'keynetic', title: 'Keynetic', version: published.version },
-    { instructions: INSTRUCTIONS }
+    { instructions: INSTRUCTIONS, capabilities: { extensions: { [APPS]: {} } } }
   );
 
   server.registerTool(
@@ -188,6 +193,37 @@ export function createServer(studio = new Studio()) {
           image(picture)
         ];
       })
+  );
+
+  server.registerTool(
+    'show_panel',
+    {
+      title: 'Show it in the chat',
+      annotations: READS,
+      description:
+        'Play the page in a panel in the chat, for apps that have those: a copy of it with your changes, a timeline to drag, and controls for how long, when and with which easing each part moves. What the person changes there is saved on the page, and export and add_to_website have it. Show it after a change they may want to adjust. For the real website with its scripts, use show_page.',
+      inputSchema: { pageId },
+      _meta: { ui: { resourceUri: PANEL.uri } }
+    },
+    ({ pageId: id }) =>
+      run(async () => {
+        await studio.get(id);
+        return server.server.getClientCapabilities()?.extensions?.[APPS]
+          ? 'The page plays in a panel in the chat. The person can change its timing there. Read it with list_layers before you change the same layers.'
+          : 'This app may not show panels. If the person sees none, show_page opens the page in a window, and preview has pictures of it.';
+      })
+  );
+
+  server.registerTool(
+    'panel_page',
+    {
+      title: 'Load the panel',
+      annotations: READS,
+      description: 'Only for the panel itself, which gets its page from here. Use show_panel.',
+      inputSchema: { pageId, piece: z.number().int().min(0) },
+      _meta: { ui: { visibility: ['app'] } }
+    },
+    ({ pageId: id, piece }) => run(() => studio.piece(id, piece))
   );
 
   server.registerTool(
@@ -660,6 +696,23 @@ export function createServer(studio = new Studio()) {
         await studio.closePage(id);
         return { closed: id, pages: await studio.list() };
       })
+  );
+
+  server.registerResource(
+    'panel',
+    PANEL.uri,
+    { title: 'Panel', description: 'What show_panel shows in the chat.', mimeType: PANEL.mimeType },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: PANEL.mimeType,
+          text: await panelPage(),
+          // It loads nothing from anywhere.
+          _meta: { ui: { csp: {}, prefersBorder: true } }
+        }
+      ]
+    })
   );
 
   server.registerResource(
